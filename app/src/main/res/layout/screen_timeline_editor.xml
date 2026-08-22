@@ -1,0 +1,376 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg"
+    android:orientation="vertical">
+
+    <!-- 1. Top Navigation Bar -->
+    <RelativeLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingHorizontal="20dp"
+        android:paddingTop="16dp"
+        android:paddingBottom="12dp"
+        android:background="#FFFFFF">
+
+        <!-- Back Button -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/editorBackButton"
+            android:layout_width="wrap_content"
+            android:layout_height="42dp"
+            android:layout_alignParentStart="true"
+            android:clickable="true"
+            android:focusable="true"
+            app:cardBackgroundColor="@color/bg"
+            app:cardCornerRadius="21dp"
+            app:cardElevation="0dp"
+            app:strokeWidth="0dp">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="16dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="← Dashboard"
+                    android:textColor="#1C1C1E"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- Center Title -->
+        <TextView
+            android:id="@+id/editorProjectTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_centerInParent="true"
+            android:text="Edit Timeline"
+            android:textColor="#1C1C1E"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <!-- Configure Video Button -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/editorDoneButton"
+            android:layout_width="wrap_content"
+            android:layout_height="42dp"
+            android:layout_alignParentEnd="true"
+            android:clickable="true"
+            android:focusable="true"
+            app:cardBackgroundColor="#000000"
+            app:cardCornerRadius="21dp"
+            app:cardElevation="0dp"
+            app:strokeWidth="0dp">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="18dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Configure Video"
+                    android:textColor="#FFFFFF"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+    </RelativeLayout>
+
+    <!-- 2. Map Preview (Top Half) -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1.2">
+
+        <dev.mahlernim.timelinevisualizer.ui.TimelineEditorView
+            android:id="@+id/timelineEditorMap"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+    </FrameLayout>
+
+    <!-- Divider -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/separator" />
+
+    <!-- 3. Keyframe Timeline & Action Panel (Bottom Half) -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1.5"
+        android:background="#FFFFFF"
+        android:orientation="vertical"
+        android:padding="20dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Timeline Keyframes"
+            android:textColor="#1C1C1E"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/editorInstructionsText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:text="Select a keyframe or a map point to begin editing."
+            android:textColor="@color/on_bg_secondary"
+            android:textSize="12sp" />
+
+        <!-- Horizontal Scrollable Keyframe Timeline Track -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <!-- Previous Point Button -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/editorPrevPointButton"
+                style="@style/Widget.Material3.Button.IconButton"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                app:icon="@android:drawable/ic_media_previous"
+                app:iconSize="20dp"
+                app:iconTint="#1C1C1E" />
+
+            <!-- Horizontal Track ScrollView -->
+            <HorizontalScrollView
+                android:id="@+id/editorKeyframesScroll"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:scrollbars="none"
+                android:fillViewport="true">
+
+                <dev.mahlernim.timelinevisualizer.ui.TimelineKeyframesView
+                    android:id="@+id/editorKeyframesTrack"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
+            </HorizontalScrollView>
+
+            <!-- Next Point Button -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/editorNextPointButton"
+                style="@style/Widget.Material3.Button.IconButton"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                app:icon="@android:drawable/ic_media_next"
+                app:iconSize="20dp"
+                app:iconTint="#1C1C1E" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/separator"
+            android:layout_marginTop="16dp"
+            android:layout_marginBottom="12dp" />
+
+        <!-- A. Selected Point Actions Panel (Under timeline) -->
+        <LinearLayout
+            android:id="@+id/editorPointDetailPanel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/editorPointTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Point Details"
+                android:textColor="#1C1C1E"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/editorPointTime"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:textColor="@color/on_bg_secondary"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/editorPointBanner"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="💡 Tap Move Point to drag on the map."
+                android:textColor="@color/on_bg_secondary"
+                android:textSize="11sp"
+                android:textStyle="italic" />
+
+            <Space
+                android:layout_width="match_parent"
+                android:layout_height="16dp" />
+
+            <!-- Row 1: Editing Point actions -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <!-- Move Point / Save Position -->
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/editorMoveOrSaveButton"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_weight="1.2"
+                    android:text="Move Point"
+                    android:textColor="#FFFFFF"
+                    app:backgroundTint="#1C1C1E"
+                    app:cornerRadius="20dp"
+                    android:textSize="13sp" />
+
+                <Space
+                    android:layout_width="8dp"
+                    android:layout_height="match_parent" />
+
+                <!-- Add Point (Insert) -->
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/editorAddPointButton"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_weight="1"
+                    android:text="Add Point"
+                    android:textColor="#1C1C1E"
+                    app:strokeColor="@color/separator"
+                    app:cornerRadius="20dp"
+                    android:textSize="13sp" />
+
+                <Space
+                    android:layout_width="8dp"
+                    android:layout_height="match_parent" />
+
+                <!-- Toggle Stop -->
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/editorStopButton"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_weight="1"
+                    android:text="Stop"
+                    android:textColor="#1C1C1E"
+                    app:strokeColor="@color/separator"
+                    app:cornerRadius="20dp"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
+            <Space
+                android:layout_width="match_parent"
+                android:layout_height="10dp" />
+
+            <!-- Row 2: Reordering & Deleting actions -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <!-- Move Left in sequence -->
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/editorMoveLeftButton"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="40dp"
+                    android:text="← Move Left"
+                    android:textColor="#1C1C1E"
+                    app:strokeColor="@color/separator"
+                    app:cornerRadius="20dp"
+                    android:textSize="13sp" />
+
+                <Space
+                    android:layout_width="8dp"
+                    android:layout_height="match_parent" />
+
+                <!-- Move Right in sequence -->
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/editorMoveRightButton"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="40dp"
+                    android:text="Move Right →"
+                    android:textColor="#1C1C1E"
+                    app:strokeColor="@color/separator"
+                    app:cornerRadius="20dp"
+                    android:textSize="13sp" />
+
+                <Space
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
+
+                <!-- Delete Point -->
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/editorDeleteButton"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="40dp"
+                    android:text="Delete"
+                    android:textColor="?attr/colorError"
+                    android:textStyle="bold"
+                    android:textSize="13sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- B. Selected Segment Actions Panel (Visible when map path segment selected) -->
+        <LinearLayout
+            android:id="@+id/editorSegmentDetailPanel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Segment Selected"
+                android:textColor="#1C1C1E"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="Insert a new point along this path segment."
+                android:textColor="@color/on_bg_secondary"
+                android:textSize="12sp" />
+
+            <Space
+                android:layout_width="match_parent"
+                android:layout_height="16dp" />
+
+            <!-- Add Point -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/editorAddPointButtonFromSegment"
+                android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:text="Add Point"
+                android:textColor="#FFFFFF"
+                app:backgroundTint="#1C1C1E"
+                app:cornerRadius="20dp"
+                android:textSize="13sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+</LinearLayout>

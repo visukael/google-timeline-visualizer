@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg"
+    android:orientation="vertical">
+
+    <!-- Content Screens (Filling the screen cleanly with No Bottom Navbar) -->
+    <FrameLayout
+        android:id="@+id/screensContainer"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <include android:id="@+id/videosScreen" layout="@layout/screen_videos" />
+        <include android:id="@+id/newVideoScreen" layout="@layout/screen_new_video" android:visibility="gone" />
+        <include android:id="@+id/timelineEditorScreen" layout="@layout/screen_timeline_editor" android:visibility="gone" />
+        <include android:id="@+id/settingsScreen" layout="@layout/screen_settings" android:visibility="gone" />
+        <include android:id="@+id/playerScreen" layout="@layout/screen_player" android:visibility="gone" />
+    </FrameLayout>
+
+    <!-- Export Status (minimal floating bar) -->
+    <LinearLayout
+        android:id="@+id/exportStatusTray"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/separator"
+        android:orientation="vertical"
+        android:paddingHorizontal="20dp"
+        android:paddingVertical="12dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/exportTrayStatusText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/creating_video"
+            android:textColor="@color/on_bg"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+        <com.google.android.material.progressindicator.LinearProgressIndicator
+            android:id="@+id/exportTrayProgress"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:max="1000"
+            app:indicatorColor="@color/accent"
+            app:trackColor="@color/fill_tertiary"
+            app:trackCornerRadius="4dp" />
+
+        <LinearLayout
+            android:id="@+id/exportTrayActions"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="end"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton android:id="@+id/exportTrayWatchButton" style="@style/Widget.Material3.Button.TextButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/watch" android:textColor="@color/accent" android:visibility="gone" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/exportTrayShareButton" style="@style/Widget.Material3.Button.TextButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/share" android:textColor="@color/on_bg" android:visibility="gone" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/exportTrayDismissButton" style="@style/Widget.Material3.Button.TextButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/done" android:textColor="@color/on_bg_secondary" android:visibility="gone" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/exportTrayRetryButton" style="@style/Widget.Material3.Button.TextButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/retry" android:textColor="@color/accent" android:visibility="gone" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/exportTrayCancelButton" style="@style/Widget.Material3.Button.TextButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/cancel" android:textColor="@color/on_bg_secondary" android:visibility="gone" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

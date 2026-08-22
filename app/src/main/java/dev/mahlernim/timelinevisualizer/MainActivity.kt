@@ -1,0 +1,2888 @@
+package dev.mahlernim.timelinevisualizer
+
+import android.animation.ValueAnimator
+import android.Manifest
+import android.app.LocaleManager
+import android.content.ClipData
+import android.content.Context
+import android.content.Intent
+import android.content.res.Configuration
+import android.content.res.Resources
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.provider.Settings
+import android.text.InputType
+import android.util.Log
+import android.view.View
+import android.view.animation.AnimationUtils
+import android.widget.AutoCompleteTextView
+import android.widget.SeekBar
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.addCallback
+import androidx.activity.viewModels
+import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import androidx.core.graphics.Insets
+import androidx.core.content.edit
+import androidx.core.net.toUri
+import android.graphics.Color
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.widget.doAfterTextChanged
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.datepicker.MaterialDatePicker
+import com.google.android.material.snackbar.Snackbar
+import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.TextInputLayout
+import dev.mahlernim.timelinevisualizer.data.CachedTimelineLoader
+import dev.mahlernim.timelinevisualizer.data.LocationFilterMode
+import dev.mahlernim.timelinevisualizer.data.LocationOutlierFilter
+import dev.mahlernim.timelinevisualizer.data.RawSignalPoint
+import dev.mahlernim.timelinevisualizer.data.RawSignalProcessingResult
+import dev.mahlernim.timelinevisualizer.data.RawSignalProcessor
+import dev.mahlernim.timelinevisualizer.data.TimelineParseException
+import dev.mahlernim.timelinevisualizer.data.TimelineParseReason
+import dev.mahlernim.timelinevisualizer.data.TimelineSourceStore
+import dev.mahlernim.timelinevisualizer.databinding.ActivityMainBinding
+import dev.mahlernim.timelinevisualizer.databinding.ItemVideoBinding
+import dev.mahlernim.timelinevisualizer.databinding.ItemSegmentBinding
+import dev.mahlernim.timelinevisualizer.databinding.ScreenNewVideoBinding
+import dev.mahlernim.timelinevisualizer.databinding.ScreenPlayerBinding
+import dev.mahlernim.timelinevisualizer.databinding.ScreenSettingsBinding
+import dev.mahlernim.timelinevisualizer.databinding.ScreenTimelineEditorBinding
+import dev.mahlernim.timelinevisualizer.databinding.ScreenVideosBinding
+import dev.mahlernim.timelinevisualizer.model.ProjectStore
+import dev.mahlernim.timelinevisualizer.ui.TimelineKeyframesView
+import dev.mahlernim.timelinevisualizer.model.ProjectMetadata
+import dev.mahlernim.timelinevisualizer.model.JourneyProject
+import java.util.UUID
+import dev.mahlernim.timelinevisualizer.export.ExportProgress
+import dev.mahlernim.timelinevisualizer.export.ExportEtaEstimator
+import dev.mahlernim.timelinevisualizer.export.ExportPhase
+import dev.mahlernim.timelinevisualizer.export.VideoExportRequest
+import dev.mahlernim.timelinevisualizer.export.VideoExportRequestStore
+import dev.mahlernim.timelinevisualizer.export.VideoExportService
+import dev.mahlernim.timelinevisualizer.export.VideoExportSnapshot
+import dev.mahlernim.timelinevisualizer.export.VideoExportStatus
+import dev.mahlernim.timelinevisualizer.export.VideoExportViewModel
+import dev.mahlernim.timelinevisualizer.export.EncoderSupport
+import dev.mahlernim.timelinevisualizer.export.VideoEncoderSupport
+import dev.mahlernim.timelinevisualizer.export.describe
+import dev.mahlernim.timelinevisualizer.model.Journey
+import dev.mahlernim.timelinevisualizer.model.Timeline
+import dev.mahlernim.timelinevisualizer.model.TimelinePeriod
+import dev.mahlernim.timelinevisualizer.model.TitleTemplate
+import dev.mahlernim.timelinevisualizer.model.VideoDuration
+import dev.mahlernim.timelinevisualizer.presets.PresetDecodeResult
+import dev.mahlernim.timelinevisualizer.presets.PresetLink
+import dev.mahlernim.timelinevisualizer.presets.PresetNameResult
+import dev.mahlernim.timelinevisualizer.presets.PresetRepository
+import dev.mahlernim.timelinevisualizer.presets.PresetValues
+import dev.mahlernim.timelinevisualizer.presets.VideoPreset
+import dev.mahlernim.timelinevisualizer.render.TimelineAnimation
+import dev.mahlernim.timelinevisualizer.render.RenderText
+import dev.mahlernim.timelinevisualizer.render.CameraSettings
+import dev.mahlernim.timelinevisualizer.render.DistanceUnit
+import dev.mahlernim.timelinevisualizer.render.DistanceUnitPreference
+import dev.mahlernim.timelinevisualizer.render.CameraMovement
+import dev.mahlernim.timelinevisualizer.render.LongTripCompression
+import dev.mahlernim.timelinevisualizer.render.LocalFraming
+import dev.mahlernim.timelinevisualizer.render.TripDetection
+import dev.mahlernim.timelinevisualizer.render.VideoAspectRatio
+import dev.mahlernim.timelinevisualizer.render.VideoQuality
+import dev.mahlernim.timelinevisualizer.render.VideoResolution
+import dev.mahlernim.timelinevisualizer.ui.CameraSettingsPreferences
+import dev.mahlernim.timelinevisualizer.ui.DistanceUnitPreferences
+import dev.mahlernim.timelinevisualizer.ui.AppLanguage
+import dev.mahlernim.timelinevisualizer.ui.LocationFilterPreferences
+import dev.mahlernim.timelinevisualizer.ui.SelectionArrayAdapter
+import dev.mahlernim.timelinevisualizer.ui.SettingsViewModel
+import dev.mahlernim.timelinevisualizer.videos.GeneratedMediaRepository
+import dev.mahlernim.timelinevisualizer.videos.VideoMedia
+import dev.mahlernim.timelinevisualizer.videos.VideoRecord
+import dev.mahlernim.timelinevisualizer.videos.VideoLibraryViewModel
+import dev.mahlernim.timelinevisualizer.videos.VideoStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.text.DateFormatSymbols
+import java.text.DateFormat
+import java.text.NumberFormat
+import java.util.Date
+import java.util.Locale
+import java.time.YearMonth
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import androidx.core.util.Pair as AndroidPair
+import kotlin.math.ceil
+
+class MainActivity : AppCompatActivity() {
+    private lateinit var binding: ActivityMainBinding
+    private lateinit var home: ScreenVideosBinding
+    private lateinit var editor: ScreenNewVideoBinding
+    private lateinit var timelineEditor: ScreenTimelineEditorBinding
+    private lateinit var settingsScreen: ScreenSettingsBinding
+    private lateinit var playerScreen: ScreenPlayerBinding
+    private val projectStore by lazy { ProjectStore(this) }
+    private var activeProjectId: String? = null
+    private var activeProject: JourneyProject? = null
+    private var timeline: Timeline? = null
+    private var renderTimeline: Timeline? = null
+    private var rawSignalPoints: List<RawSignalPoint> = emptyList()
+    private var rawSignalProcessing: RawSignalProcessingResult? = null
+    private var renderRawSignalsTimeline: Timeline? = null
+    private var rawSignalsEnabled = false
+    private var rawOnlyImport = false
+    private var journey: Journey? = null
+    private var selectedIgnoredCount = 0
+    private var animation: ValueAnimator? = null
+    private var pendingExport: VideoExportRequest? = null
+    private var lastVideoUri: Uri? = null
+    private var lastVideoTitle: String? = null
+    private var pendingOverviewVideoUri: Uri? = null
+    private var pendingVideoCopyUri: Uri? = null
+    private var importJob: Job? = null
+    private var selectedStartYear: Int? = null
+    private var selectedEndYear: Int? = null
+    private var selectedStartMonth = 1
+    private var selectedEndMonth = 12
+    private var exactDateRangeEnabled = false
+    private var selectedStartDate: LocalDate? = null
+    private var selectedEndDate: LocalDate? = null
+    private val titleHandler = Handler(Looper.getMainLooper())
+    private val monthNames by lazy { DateFormatSymbols.getInstance().months.take(12) }
+    private val preferences by lazy { getSharedPreferences("display", MODE_PRIVATE) }
+    private val videoMedia by lazy { VideoMedia(applicationContext) }
+    private val generatedMedia by lazy { GeneratedMediaRepository(applicationContext) }
+    private val timelineLoader by lazy { CachedTimelineLoader(applicationContext) }
+    private val timelineSourceStore by lazy { TimelineSourceStore(applicationContext) }
+    private val presetRepository by lazy { PresetRepository(applicationContext) }
+    private val settingsViewModel by viewModels<SettingsViewModel> {
+        viewModelFactory {
+            initializer {
+                SettingsViewModel(
+                    CameraSettingsPreferences(applicationContext),
+                    DistanceUnitPreferences(applicationContext),
+                    LocationFilterPreferences(applicationContext),
+                )
+            }
+        }
+    }
+    private val videoExportViewModel by viewModels<VideoExportViewModel> {
+        viewModelFactory { initializer { VideoExportViewModel(applicationContext) } }
+    }
+    private val videoLibraryViewModel by viewModels<VideoLibraryViewModel> {
+        viewModelFactory { initializer { VideoLibraryViewModel(VideoStore(applicationContext)) } }
+    }
+    private val videoEncoderProfiles by lazy { VideoEncoderSupport.deviceProfiles() }
+    private var cameraSettings = CameraSettings.DEFAULT
+    private var distanceUnitPreference = DistanceUnitPreference.AUTOMATIC
+    private var videoFormatSupported = true
+    private var locationFilterMode = LocationFilterMode.CONSERVATIVE
+    private var routeDurationSeconds = VideoDuration.DEFAULT_SECONDS
+    private val applyTitleChanges = Runnable { commitTitlePreferences() }
+    private var videoRenderJob: Job? = null
+    private var videosExpanded = false
+    private var currentScreen = Screen.VIDEOS
+    private var rememberedTimelineLoaded = false
+    private var interruptedTimelineRecovered = false
+    private var lastRenderedExportStatus = VideoExportStatus.IDLE
+    private var lastAnnouncedExportPhase: ExportPhase? = null
+    private val exportEtaEstimator = ExportEtaEstimator()
+    private var videoPlayer: ExoPlayer? = null
+    private var playerUri: Uri? = null
+    private var playerPositionMs = 0L
+    private var playerPlayWhenReady = true
+    private var syncingBottomNavigation = false
+    private var exportingVideo = false
+    private var pendingImportCompletionUri: Uri? = null
+    private var activePresetId: String? = null
+    private var presetsConfigured = false
+
+    private val openTimeline = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) importTimeline(uri)
+    }
+
+    private val createVideo = registerForActivityResult(ActivityResultContracts.CreateDocument("video/mp4")) { uri ->
+        val request = pendingExport
+        pendingExport = null
+        if (uri != null && request != null) startVideoExport(uri, request)
+    }
+
+    private val createOverviewImage = registerForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri ->
+        val videoUri = pendingOverviewVideoUri
+        pendingOverviewVideoUri = null
+        if (uri == null) {
+            Snackbar.make(binding.root, R.string.overview_save_cancelled, Snackbar.LENGTH_SHORT).show()
+        } else if (videoUri != null) {
+            copyOverviewImage(videoUri, uri)
+        }
+    }
+
+    private val copyCompletedVideo = registerForActivityResult(ActivityResultContracts.CreateDocument("video/mp4")) { uri ->
+        val source = pendingVideoCopyUri
+        pendingVideoCopyUri = null
+        if (uri != null && source != null) copyCompletedVideo(source, uri)
+    }
+
+    private val requestNotificationPermission = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { openExportDestination() }
+
+    private val addExistingVideos = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) importExistingVideos(uris)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        binding = ActivityMainBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+        home = ScreenVideosBinding.bind(findViewById(R.id.videosScreen))
+        editor = ScreenNewVideoBinding.bind(findViewById(R.id.newVideoScreen))
+        timelineEditor = ScreenTimelineEditorBinding.bind(findViewById(R.id.timelineEditorScreen))
+        settingsScreen = ScreenSettingsBinding.bind(findViewById(R.id.settingsScreen))
+        playerScreen = ScreenPlayerBinding.bind(findViewById(R.id.playerScreen))
+        WindowInsetsControllerCompat(window, binding.root).apply {
+            isAppearanceLightStatusBars = true
+            isAppearanceLightNavigationBars = true
+        }
+        timelineSourceStore.recoverInterruptedImport()?.let { uri ->
+            releaseUriAccess(uri)
+            interruptedTimelineRecovered = true
+            rememberedTimelineLoaded = true
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { view, insets ->
+            val bars: Insets = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            view.setPadding(0, bars.top, 0, bars.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
+
+        home.topSettingsButton.setOnClickListener { showSettings() }
+        home.addExistingVideoButton.setOnClickListener { showNewVideo(loadRemembered = false) }
+        editor.newVideoBackButton.setOnClickListener { showVideos() }
+        settingsScreen.settingsBackButton.setOnClickListener { showVideos() }
+
+        timelineEditor.editorBackButton.setOnClickListener {
+            val editedPoints = timelineEditor.timelineEditorMap.pointsList
+            activeProject?.let { proj ->
+                val updated = proj.copy(points = editedPoints)
+                projectStore.save(updated)
+            }
+            showVideos()
+        }
+        timelineEditor.editorDoneButton.setOnClickListener {
+            val editedPoints = timelineEditor.timelineEditorMap.pointsList
+            activeProject?.let { proj ->
+                val updated = proj.copy(points = editedPoints)
+                projectStore.save(updated)
+                activeProject = updated
+                val newTimeline = Timeline(editedPoints)
+                timeline = newTimeline
+                renderTimeline = newTimeline
+                if (newTimeline.years.isNotEmpty()) {
+                    val initialPeriod = TimelinePeriod.sameYear(newTimeline.years.first())
+                    val initialJourney = newTimeline.forRange(initialPeriod)
+                    configureYears(newTimeline, initialJourney, 0)
+                    showNewVideo(loadRemembered = false)
+                } else {
+                    showVideos()
+                }
+            }
+        }
+        timelineEditor.editorPrevPointButton.setOnClickListener {
+            val idx = timelineEditor.timelineEditorMap.selectedPointIndex
+            if (idx > 0) timelineEditor.timelineEditorMap.selectPoint(idx - 1)
+        }
+        timelineEditor.editorNextPointButton.setOnClickListener {
+            val idx = timelineEditor.timelineEditorMap.selectedPointIndex
+            val size = timelineEditor.timelineEditorMap.pointsList.size
+            if (idx in 0 until size - 1) timelineEditor.timelineEditorMap.selectPoint(idx + 1)
+        }
+        timelineEditor.editorMoveLeftButton.setOnClickListener {
+            val idx = timelineEditor.timelineEditorMap.selectedPointIndex
+            if (idx > 0) timelineEditor.timelineEditorMap.movePointLeft(idx)
+        }
+        timelineEditor.editorMoveRightButton.setOnClickListener {
+            val idx = timelineEditor.timelineEditorMap.selectedPointIndex
+            if (idx in 0 until timelineEditor.timelineEditorMap.pointsList.size - 1) {
+                timelineEditor.timelineEditorMap.movePointRight(idx)
+            }
+        }
+        timelineEditor.editorKeyframesTrack.onKeyframeSelectedListener = { index ->
+            timelineEditor.timelineEditorMap.selectPoint(index)
+        }
+
+        timelineEditor.timelineEditorMap.onPointsChangedListener = {
+            val editedPoints = timelineEditor.timelineEditorMap.pointsList
+            activeProject?.let { proj ->
+                val updated = proj.copy(points = editedPoints)
+                projectStore.save(updated)
+                activeProject = updated
+            }
+            populateKeyframesTimeline()
+        }
+
+        // Point Editor overlay panels binding
+        timelineEditor.timelineEditorMap.onMapSegmentLineSelectedListener = { index, pA, pB ->
+            if (index != -1 && pA != null && pB != null) {
+                timelineEditor.editorSegmentDetailPanel.visibility = View.VISIBLE
+                timelineEditor.editorPointDetailPanel.visibility = View.GONE
+                timelineEditor.editorInstructionsText.visibility = View.GONE
+            } else {
+                timelineEditor.editorSegmentDetailPanel.visibility = View.GONE
+                if (timelineEditor.timelineEditorMap.selectedPointIndex == -1) {
+                    timelineEditor.editorInstructionsText.visibility = View.VISIBLE
+                }
+            }
+        }
+
+        timelineEditor.timelineEditorMap.onPointSelectedListener = { index, point ->
+            if (index != -1 && point != null) {
+                timelineEditor.editorPointDetailPanel.visibility = View.VISIBLE
+                timelineEditor.editorSegmentDetailPanel.visibility = View.GONE
+                timelineEditor.editorInstructionsText.visibility = View.GONE
+                timelineEditor.editorPointTitle.text = "Point #${index + 1}"
+                val zoneId = java.time.ZoneId.systemDefault()
+                val formatter = java.time.format.DateTimeFormatter.ofPattern("hh:mm a").withZone(zoneId)
+                timelineEditor.editorPointTime.text = "Time: ${formatter.format(point.instant)}"
+                
+                val isEdit = timelineEditor.timelineEditorMap.isEditMode
+                timelineEditor.editorMoveOrSaveButton.text = if (isEdit) "Save Position" else "Move Point"
+                timelineEditor.editorStopButton.text = if (point.isStop) "Remove Stop" else "Mark as Stop"
+                
+                timelineEditor.editorKeyframesTrack.selectKeyframe(index)
+            } else {
+                timelineEditor.editorPointDetailPanel.visibility = View.GONE
+                if (timelineEditor.timelineEditorMap.selectedSegmentLineIndex == -1) {
+                    timelineEditor.editorInstructionsText.visibility = View.VISIBLE
+                }
+            }
+            populateKeyframesTimeline()
+        }
+
+        timelineEditor.editorMoveOrSaveButton.setOnClickListener {
+            val isEdit = timelineEditor.timelineEditorMap.isEditMode
+            if (isEdit) {
+                timelineEditor.timelineEditorMap.exitEditMode()
+                timelineEditor.editorMoveOrSaveButton.text = "Move Point"
+                val editedPoints = timelineEditor.timelineEditorMap.pointsList
+                activeProject?.let { proj ->
+                    val updated = proj.copy(points = editedPoints)
+                    projectStore.save(updated)
+                    activeProject = updated
+                }
+                populateKeyframesTimeline()
+            } else {
+                timelineEditor.timelineEditorMap.enterEditMode()
+                timelineEditor.editorMoveOrSaveButton.text = "Save Position"
+            }
+        }
+
+        timelineEditor.editorStopButton.setOnClickListener {
+            timelineEditor.timelineEditorMap.toggleSelectedPointStop()
+        }
+
+        timelineEditor.editorDeleteButton.setOnClickListener {
+            timelineEditor.timelineEditorMap.deleteSelectedPoint()
+        }
+
+        timelineEditor.editorAddPointButton.setOnClickListener {
+            timelineEditor.timelineEditorMap.addPointAfterSelected()
+        }
+
+        timelineEditor.editorAddPointButtonFromSegment.setOnClickListener {
+            timelineEditor.timelineEditorMap.addPointOnSelectedSegment()
+        }
+        binding.exportTrayCancelButton.setOnClickListener { VideoExportService.cancel(applicationContext) }
+        binding.exportTrayRetryButton.setOnClickListener { retryVideoExport() }
+        binding.exportTrayWatchButton.setOnClickListener { lastVideoUri?.let(::watchVideo) }
+        binding.exportTrayShareButton.setOnClickListener { lastVideoUri?.let(::shareVideo) }
+        binding.exportTrayDismissButton.setOnClickListener {
+            videoExportViewModel.clear()
+        }
+        editor.doneButton.setOnClickListener {
+            videoExportViewModel.clear()
+            editor.videoReadyGroup.visibility = View.GONE
+            showVideos()
+        }
+        editor.saveAsButton.setOnClickListener { lastVideoUri?.let(::chooseVideoCopyDestination) }
+        editor.importButton.setOnClickListener { requestTimelineImport() }
+        editor.exportHelpButton.setOnClickListener { showExportHelp() }
+        editor.restoreTimelineHelpLink.setOnClickListener { openRestoreGuide() }
+        editor.playButton.setOnClickListener { togglePreview() }
+        editor.exportButton.setOnClickListener { chooseExportDestination() }
+        editor.shareButton.setOnClickListener { lastVideoUri?.let(::shareVideo) }
+        editor.saveOverviewButton.setOnClickListener { lastVideoUri?.let(::chooseOverviewDestination) }
+        editor.shareOverviewButton.setOnClickListener { lastVideoUri?.let(::shareOverviewImage) }
+        editor.watchVideoButton.setOnClickListener { lastVideoUri?.let(::watchVideo) }
+        editor.createAnotherButton.setOnClickListener { prepareAnotherVideo() }
+        home.addExistingVideoButton.setOnClickListener { showNewVideo(loadRemembered = false) }
+        home.showAllVideosButton.setOnClickListener {
+            videosExpanded = !videosExpanded
+            renderVideos()
+        }
+        home.deleteAllVideosButton.setOnClickListener { confirmDeleteAllVideos() }
+        settingsScreen.privacyPolicyButton.setOnClickListener { openPrivacyPolicy() }
+        settingsScreen.githubProjectButton.setOnClickListener { openWebPage(PROJECT_URL, R.string.web_page_unavailable) }
+        settingsScreen.checkUpdatesButton.setOnClickListener { openUpdates() }
+        settingsScreen.versionText.text = installedVersionLabel()
+        playerScreen.playerBackButton.setOnClickListener { showVideos(acknowledgeCompletion = true) }
+        playerScreen.playerShareButton.setOnClickListener { playerUri?.let(::shareVideo) }
+        playerScreen.playerMoreButton.setOnClickListener {
+            playerUri?.let { uri ->
+                videoLibraryViewModel.records.value.firstOrNull { it.uri == uri.toString() }?.let(::showVideoActions)
+            }
+        }
+        playerScreen.playerExternalButton.setOnClickListener { playerUri?.let(::openExternalVideoPlayer) }
+        onBackPressedDispatcher.addCallback(this) {
+            if (currentScreen == Screen.VIDEOS) finish() else showVideos(acknowledgeCompletion = true)
+        }
+        editor.timelineSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (fromUser) {
+                    animation?.cancel()
+                    showProgress(progress / 1000f)
+                }
+            }
+
+            override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+            override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+        })
+
+        editor.ownerInput.setText(preferences.getString("owner_name", null) ?: deviceName())
+        editor.titleInput.setText(
+            preferences.getString("title_template", null) ?: getString(R.string.default_title_template),
+        )
+        editor.ownerInput.doAfterTextChanged { scheduleTitleUpdate() }
+        editor.titleInput.doAfterTextChanged { scheduleTitleUpdate() }
+        editor.ownerInput.setOnFocusChangeListener { _, hasFocus -> if (!hasFocus) commitTitlePreferences() }
+        editor.titleInput.setOnFocusChangeListener { _, hasFocus -> if (!hasFocus) commitTitlePreferences() }
+
+        val durations = VideoDuration.presets.map {
+            resources.getQuantityString(R.plurals.duration_seconds, it, it)
+        } + getString(R.string.custom_duration)
+        editor.durationDropdown.setAdapter(SelectionArrayAdapter(this, durations))
+        applyDuration(VideoDuration.DEFAULT_SECONDS)
+        configureDistanceUnitSelection()
+        editor.timelineView.renderText = currentRenderText()
+        editor.durationDropdown.setOnItemClickListener { _, _, position, _ ->
+            if (position == VideoDuration.presets.size) {
+                showCustomDurationDialog()
+            } else {
+                applyDuration(VideoDuration.presets[position])
+            }
+        }
+        makeDropdownOpenReliably(editor.durationDropdown)
+        configureAdvancedSettings()
+        configurePresets()
+        restoreDraftSettings(savedInstanceState)
+        configureLocationFiltering()
+        configureLanguageSelection()
+        configureCameraPreparation()
+        configureMonthDropdowns()
+        configureExactDates()
+        renderVideos()
+        lifecycleScope.launch(Dispatchers.IO) { videoMedia.pruneOverviewCache() }
+        observeVideoExport()
+        VideoExportService.resumeIfNeeded(applicationContext)
+
+        playerUri = savedInstanceState?.getString(STATE_PLAYER_URI)?.toUri()
+        playerPositionMs = savedInstanceState?.getLong(STATE_PLAYER_POSITION) ?: 0L
+        playerPlayWhenReady = savedInstanceState?.getBoolean(STATE_PLAYER_PLAYING) ?: true
+        val incoming = intent?.data
+        if (intent?.action == ACTION_WATCH_VIDEO && incoming != null) {
+            if (savedInstanceState == null) watchVideo(incoming) else showVideoPlayer(incoming, resetPosition = false)
+        } else if (incoming != null && PresetLink.isPresetLink(incoming.toString())) {
+            showNewVideo(loadRemembered = true)
+            if (savedInstanceState == null) showIncomingPreset(incoming)
+        } else if (incoming != null) {
+            showNewVideo(loadRemembered = false)
+            requestTimelineImport(incoming)
+        } else when (savedInstanceState?.getString(STATE_SCREEN)) {
+            Screen.NEW_VIDEO.name -> showNewVideo(loadRemembered = true)
+            Screen.VIDEOS.name -> showVideos()
+            Screen.SETTINGS.name -> showSettings()
+            Screen.PLAYER.name -> playerUri?.let { showVideoPlayer(it, resetPosition = false) } ?: showVideos()
+            else -> showDefaultLaunchScreen()
+        }
+    }
+
+    private fun showDefaultLaunchScreen() {
+        showVideos()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString(STATE_SCREEN, currentScreen.name)
+        videoPlayer?.let {
+            playerPositionMs = it.currentPosition
+            playerPlayWhenReady = it.playWhenReady
+        }
+        outState.putString(STATE_PLAYER_URI, playerUri?.toString())
+        outState.putLong(STATE_PLAYER_POSITION, playerPositionMs)
+        outState.putBoolean(STATE_PLAYER_PLAYING, playerPlayWhenReady)
+        outState.putString(STATE_DRAFT_CAMERA, cameraSettings.cameraMovement.name)
+        outState.putString(STATE_DRAFT_PACING, cameraSettings.longTripCompression.name)
+        outState.putString(STATE_DRAFT_QUALITY, cameraSettings.videoQuality.name)
+        outState.putString(STATE_DRAFT_TRIP_DETECTION, cameraSettings.tripDetection.name)
+        outState.putString(STATE_DRAFT_LOCAL_FRAMING, cameraSettings.localFraming.name)
+        outState.putString(STATE_ACTIVE_PRESET_ID, activePresetId)
+        super.onSaveInstanceState(outState)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.data?.let { uri ->
+            if (intent.action == ACTION_WATCH_VIDEO) watchVideo(uri)
+            else if (PresetLink.isPresetLink(uri.toString())) {
+                showNewVideo(loadRemembered = true)
+                showIncomingPreset(uri)
+            } else {
+                showNewVideo(loadRemembered = false)
+                requestTimelineImport(uri)
+            }
+        }
+    }
+
+    private fun showVideos(acknowledgeCompletion: Boolean = false) {
+        if (acknowledgeCompletion) acknowledgeCompletedExport()
+        releaseVideoPlayer()
+        currentScreen = Screen.VIDEOS
+        editor.root.visibility = View.GONE
+        settingsScreen.root.visibility = View.GONE
+        playerScreen.root.visibility = View.GONE
+        timelineEditor.root.visibility = View.GONE
+        home.root.visibility = View.VISIBLE
+        animateScreenIn(home.root)
+        renderVideos()
+    }
+
+    private fun animateScreenIn(view: View) {
+        view.startAnimation(AnimationUtils.loadAnimation(this, R.anim.fade_slide_in))
+    }
+
+    private fun showNewVideo(loadRemembered: Boolean) {
+        releaseVideoPlayer()
+        currentScreen = Screen.NEW_VIDEO
+        home.root.visibility = View.GONE
+        settingsScreen.root.visibility = View.GONE
+        playerScreen.root.visibility = View.GONE
+        timelineEditor.root.visibility = View.GONE
+        editor.root.visibility = View.VISIBLE
+        animateScreenIn(editor.root)
+        if (loadRemembered && interruptedTimelineRecovered) {
+            interruptedTimelineRecovered = false
+            editor.statusText.setText(R.string.timeline_file_unavailable)
+            Snackbar.make(binding.root, R.string.choose_timeline_again, Snackbar.LENGTH_LONG).show()
+        }
+        if (loadRemembered && !rememberedTimelineLoaded && timeline == null &&
+            preferences.getBoolean(MAP_PRIVACY_ACCEPTED, false)
+        ) {
+            rememberedTimelineLoaded = true
+            timelineSourceStore.load()?.let { importTimeline(it, remembered = true) }
+        }
+    }
+
+    private fun showTimelineEditor(project: JourneyProject) {
+        releaseVideoPlayer()
+        currentScreen = Screen.TIMELINE_EDITOR
+        home.root.visibility = View.GONE
+        editor.root.visibility = View.GONE
+        settingsScreen.root.visibility = View.GONE
+        playerScreen.root.visibility = View.GONE
+        timelineEditor.root.visibility = View.VISIBLE
+        animateScreenIn(timelineEditor.root)
+        timelineEditor.editorProjectTitle.text = project.metadata.title
+        timelineEditor.timelineEditorMap.setJourneyPoints(project.points)
+        timelineEditor.editorPointDetailPanel.visibility = View.GONE
+        timelineEditor.editorSegmentDetailPanel.visibility = View.GONE
+        timelineEditor.editorInstructionsText.visibility = View.VISIBLE
+        populateKeyframesTimeline()
+    }
+
+    private fun openProject(projectId: String) {
+        val proj = projectStore.load(projectId) ?: return
+        activeProjectId = projectId
+        activeProject = proj
+        timeline = Timeline(proj.points)
+        renderTimeline = Timeline(proj.points)
+        showTimelineEditor(proj)
+    }
+
+    private fun deleteProject(projectId: String) {
+        projectStore.delete(projectId)
+        renderVideos()
+    }
+
+    private fun configureVideo(projectId: String) {
+        val proj = projectStore.load(projectId) ?: return
+        activeProjectId = projectId
+        activeProject = proj
+        timeline = Timeline(proj.points)
+        renderTimeline = Timeline(proj.points)
+        rawSignalPoints = emptyList()
+        rawSignalProcessing = null
+        renderRawSignalsTimeline = null
+        rawSignalsEnabled = false
+        rawOnlyImport = false
+
+        if (proj.points.isNotEmpty()) {
+            val period = TimelinePeriod.sameYear(proj.points.first().instant.atZone(ZoneId.systemDefault()).year)
+            configureYears(Timeline(proj.points), Timeline(proj.points).forRange(period), 0)
+        }
+        showNewVideo(loadRemembered = false)
+    }
+
+    private fun populateKeyframesTimeline() {
+        val points = timelineEditor.timelineEditorMap.pointsList
+        val selectedIdx = timelineEditor.timelineEditorMap.selectedPointIndex
+        
+        timelineEditor.editorKeyframesTrack.setPoints(points, selectedIdx)
+        
+        timelineEditor.editorPrevPointButton.isEnabled = selectedIdx > 0
+        timelineEditor.editorNextPointButton.isEnabled = selectedIdx >= 0 && selectedIdx < points.size - 1
+
+        if (selectedIdx in points.indices) {
+            val nx = timelineEditor.editorKeyframesTrack.getXForIndex(selectedIdx)
+            val scrollWidth = timelineEditor.editorKeyframesScroll.width
+            val targetScrollX = (nx - scrollWidth / 2f).toInt().coerceAtLeast(0)
+            timelineEditor.editorKeyframesScroll.post {
+                timelineEditor.editorKeyframesScroll.smoothScrollTo(targetScrollX, 0)
+            }
+        }
+    }
+
+    private fun queryFileName(uri: Uri): String? {
+        return try {
+            contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                val nameIndex = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                if (cursor.moveToFirst()) cursor.getString(nameIndex) else null
+            }
+        } catch (e: Exception) {
+            null
+        } ?: uri.lastPathSegment
+    }
+
+    private fun showSettings() {
+        releaseVideoPlayer()
+        currentScreen = Screen.SETTINGS
+        home.root.visibility = View.GONE
+        editor.root.visibility = View.GONE
+        playerScreen.root.visibility = View.GONE
+        timelineEditor.root.visibility = View.GONE
+        settingsScreen.root.visibility = View.VISIBLE
+        animateScreenIn(settingsScreen.root)
+    }
+
+    private fun showVideoPlayer(uri: Uri, resetPosition: Boolean = true) {
+        currentScreen = Screen.PLAYER
+        playerUri = uri
+        if (resetPosition) {
+            playerPositionMs = 0L
+            playerPlayWhenReady = true
+        }
+        home.root.visibility = View.GONE
+        editor.root.visibility = View.GONE
+        settingsScreen.root.visibility = View.GONE
+        timelineEditor.root.visibility = View.GONE
+        playerScreen.root.visibility = View.VISIBLE
+        playerScreen.playerTitle.text =
+            videoLibraryViewModel.records.value.firstOrNull { it.uri == uri.toString() }?.title
+            ?: getString(R.string.timeline_video)
+        playerScreen.playerErrorGroup.visibility = View.GONE
+        initializeVideoPlayer()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (currentScreen == Screen.PLAYER) initializeVideoPlayer()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::settingsScreen.isInitialized) updateLanguageSelectionLabel()
+        if (::settingsScreen.isInitialized && distanceUnitPreference == DistanceUnitPreference.AUTOMATIC) {
+            applyDistanceUnitPreference(distanceUnitPreference, save = false)
+        }
+    }
+
+    override fun onStop() {
+        releaseVideoPlayer()
+        super.onStop()
+    }
+
+    private fun initializeVideoPlayer() {
+        val uri = playerUri ?: return
+        if (videoPlayer != null || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
+        playerScreen.playerErrorGroup.visibility = View.GONE
+        videoPlayer = ExoPlayer.Builder(this).build().also { player ->
+            playerScreen.playerView.player = player
+            player.addListener(object : Player.Listener {
+                override fun onPlayerError(error: PlaybackException) {
+                    playerScreen.playerErrorGroup.visibility = View.VISIBLE
+                }
+            })
+            player.setMediaItem(MediaItem.fromUri(uri))
+            player.seekTo(playerPositionMs)
+            player.playWhenReady = playerPlayWhenReady
+            player.prepare()
+        }
+    }
+
+    private fun releaseVideoPlayer() {
+        videoPlayer?.let { player ->
+            playerPositionMs = player.currentPosition
+            playerPlayWhenReady = player.playWhenReady
+            playerScreen.playerView.player = null
+            player.release()
+        }
+        videoPlayer = null
+    }
+
+    override fun onDestroy() {
+        releaseVideoPlayer()
+        titleHandler.removeCallbacks(applyTitleChanges)
+        importJob?.cancel()
+        setTimelineLoading(false)
+        animation?.cancel()
+        super.onDestroy()
+    }
+
+    private fun scheduleTitleUpdate() {
+        titleHandler.removeCallbacks(applyTitleChanges)
+        titleHandler.postDelayed(applyTitleChanges, TITLE_UPDATE_DELAY_MS)
+    }
+
+    private fun commitTitlePreferences() {
+        titleHandler.removeCallbacks(applyTitleChanges)
+        preferences.edit {
+            putString("owner_name", editor.ownerInput.text?.toString().orEmpty())
+            putString("title_template", editor.titleInput.text?.toString().orEmpty())
+        }
+        updateResolvedTitle()
+    }
+
+    private fun updateResolvedTitle() {
+        val period = if (rawSignalsEnabled) rawSignalsPeriod() else currentPeriod()
+        if (period == null) return
+        editor.timelineView.videoTitle = resolvedTitle(period)
+    }
+
+    private fun resolvedTitle(period: TimelinePeriod): String = TitleTemplate.resolve(
+        template = editor.titleInput.text?.toString().orEmpty(),
+        yearLabel = period.yearLabel,
+        name = editor.ownerInput.text?.toString().orEmpty().ifBlank { getString(R.string.traveler) },
+        fallback = getString(R.string.default_title),
+    )
+
+    internal fun importTimeline(uri: Uri, remembered: Boolean = false) {
+        if (importJob?.isActive == true) return
+        if (!remembered) interruptedTimelineRecovered = false
+        timelineSourceStore.beginImport(uri)
+        pendingImportCompletionUri = null
+        animation?.cancel()
+        editor.editorGroup.visibility = View.GONE
+        setTimelineLoading(true, R.string.opening_timeline)
+        importJob = lifecycleScope.launch {
+            try {
+                editor.loadingStageText.setText(R.string.reading_timeline)
+                val parsed = withContext(Dispatchers.IO) {
+                    timelineLoader.load(uri, useCache = remembered)
+                }
+                if (parsed.timeline == null) {
+                    showRawOnlyImportChoice(uri, parsed.rawSignals, remembered)
+                    return@launch
+                }
+                val loaded = parsed.timeline
+                editor.loadingStageText.setText(R.string.preparing_trips)
+                val prepared = withContext(Dispatchers.Default) {
+                    prepareTimeline(loaded)
+                }
+                timeline = prepared.source
+                renderTimeline = prepared.render
+                rawSignalPoints = parsed.rawSignals
+                rawOnlyImport = false
+                editor.rawAccuracyInput.setText(RawSignalProcessor.DEFAULT_MAXIMUM_ACCURACY_METERS.toInt().toString())
+                rebuildRawSignalsTimeline()
+                pendingImportCompletionUri = uri
+                configureYears(loaded, prepared.initialJourney, prepared.ignoredCount)
+                editor.editorGroup.visibility = View.VISIBLE
+                updateCameraPreparationUi()
+                if (!remembered) {
+                    rememberTimelineSource(uri)
+                    val id = UUID.randomUUID().toString()
+                    val title = queryFileName(uri) ?: "Journey Project"
+                    val createdAt = System.currentTimeMillis()
+                    val newMeta = ProjectMetadata(id, title, createdAt)
+                    val newProject = JourneyProject(newMeta, prepared.initialJourney.points)
+                    projectStore.save(newProject)
+                    activeProjectId = id
+                    activeProject = newProject
+                    showTimelineEditor(newProject)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: TimelineParseException) {
+                Log.e(TAG, "Timeline import failed", error)
+                timelineSourceStore.completeImport(uri)
+                pendingImportCompletionUri = null
+                timeline = null
+                renderTimeline = null
+                clearRawSignalState()
+                if (remembered) {
+                    timelineSourceStore.clear()
+                    releaseUriAccess(uri)
+                    editor.statusText.setText(R.string.timeline_file_unavailable)
+                    Snackbar.make(binding.root, R.string.choose_timeline_again, Snackbar.LENGTH_LONG).show()
+                } else {
+                    editor.statusText.setText(timelineParseMessage(error.reason))
+                    Snackbar.make(binding.root, R.string.import_failed, Snackbar.LENGTH_LONG).show()
+                }
+            } catch (error: Throwable) {
+                Log.e(TAG, "Timeline import failed", error)
+                timelineSourceStore.completeImport(uri)
+                pendingImportCompletionUri = null
+                timeline = null
+                renderTimeline = null
+                clearRawSignalState()
+                if (remembered) {
+                    timelineSourceStore.clear()
+                    releaseUriAccess(uri)
+                    editor.statusText.setText(R.string.timeline_file_unavailable)
+                    Snackbar.make(binding.root, R.string.choose_timeline_again, Snackbar.LENGTH_LONG).show()
+                } else {
+                    editor.statusText.setText(R.string.import_failed_detail)
+                    Snackbar.make(binding.root, R.string.import_failed, Snackbar.LENGTH_LONG).show()
+                }
+            } finally {
+                setTimelineLoading(false)
+                importJob = null
+            }
+        }
+    }
+
+    private fun showRawOnlyImportChoice(uri: Uri, points: List<RawSignalPoint>, remembered: Boolean) {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.raw_only_title)
+            .setMessage(R.string.raw_only_message)
+            .setPositiveButton(R.string.open_google_maps) { _, _ ->
+                cancelPendingImport(uri)
+                openGoogleMaps()
+            }
+            .setNegativeButton(R.string.continue_with_raw_data) { _, _ ->
+                continueRawOnlyImport(uri, points, remembered)
+            }
+            .setOnCancelListener { cancelPendingImport(uri) }
+            .show()
+    }
+
+    private fun continueRawOnlyImport(uri: Uri, points: List<RawSignalPoint>, remembered: Boolean) {
+        if (importJob?.isActive == true) return
+        setTimelineLoading(true, R.string.preparing_trips)
+        importJob = lifecycleScope.launch {
+            try {
+                rawSignalPoints = points
+                rawOnlyImport = true
+                rawSignalsEnabled = true
+                editor.rawAccuracyInput.setText(RawSignalProcessor.DEFAULT_MAXIMUM_ACCURACY_METERS.toInt().toString())
+                val result = withContext(Dispatchers.Default) {
+                    RawSignalProcessor.process(points)
+                }
+                rawSignalProcessing = result
+                renderRawSignalsTimeline = result.points.takeIf { it.isNotEmpty() }?.let(::Timeline)
+                val loaded = result.points.takeIf(List<dev.mahlernim.timelinevisualizer.model.GeoPoint>::isNotEmpty)
+                    ?.let(::Timeline)
+                    ?: throw TimelineParseException(
+                        TimelineParseReason.NO_USABLE_LOCATIONS,
+                        "No raw locations passed the default quality filter",
+                    )
+                timeline = loaded
+                renderTimeline = loaded
+                val period = rawSignalsPeriod() ?: TimelinePeriod.sameYear(loaded.years.first())
+                pendingImportCompletionUri = uri
+                configureYears(
+                    loaded,
+                    loaded.forRange(period),
+                    result.rejectedCount,
+                    startInRawMode = true,
+                )
+                editor.editorGroup.visibility = View.VISIBLE
+                updateCameraPreparationUi()
+                if (!remembered) {
+                    rememberTimelineSource(uri)
+                    val id = UUID.randomUUID().toString()
+                    val title = queryFileName(uri) ?: "Journey Project"
+                    val createdAt = System.currentTimeMillis()
+                    val newMeta = ProjectMetadata(id, title, createdAt)
+                    val newProject = JourneyProject(newMeta, loaded.points)
+                    projectStore.save(newProject)
+                    activeProjectId = id
+                    activeProject = newProject
+                    showTimelineEditor(newProject)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                Log.e(TAG, "Raw Timeline import failed", error)
+                cancelPendingImport(uri)
+                editor.statusText.setText(R.string.timeline_error_no_locations)
+                Snackbar.make(binding.root, R.string.import_failed, Snackbar.LENGTH_LONG).show()
+            } finally {
+                setTimelineLoading(false)
+                importJob = null
+            }
+        }
+    }
+
+    private fun cancelPendingImport(uri: Uri) {
+        timelineSourceStore.completeImport(uri)
+        pendingImportCompletionUri = null
+        timeline = null
+        renderTimeline = null
+        clearRawSignalState()
+        editor.statusText.setText(R.string.no_timeline)
+    }
+
+    private fun clearRawSignalState() {
+        rawSignalPoints = emptyList()
+        rawSignalProcessing = null
+        renderRawSignalsTimeline = null
+        rawSignalsEnabled = false
+        rawOnlyImport = false
+    }
+
+    private fun openGoogleMaps() {
+        val launch = packageManager.getLaunchIntentForPackage(GOOGLE_MAPS_PACKAGE)
+        val intent = launch ?: Intent(Intent.ACTION_VIEW, GOOGLE_TIMELINE_HELP_URL.toUri())
+        runCatching { startActivity(intent) }
+            .onFailure { startActivity(Intent(Intent.ACTION_VIEW, GOOGLE_TIMELINE_HELP_URL.toUri())) }
+    }
+
+    private fun timelineParseMessage(reason: TimelineParseReason): Int = when (reason) {
+        TimelineParseReason.MALFORMED_JSON -> R.string.timeline_error_malformed
+        TimelineParseReason.EMPTY_EXPORT -> R.string.timeline_error_no_locations
+        TimelineParseReason.LEGACY_FORMAT -> R.string.timeline_error_legacy
+        TimelineParseReason.RAW_SIGNALS_ONLY -> R.string.timeline_error_raw_only
+        TimelineParseReason.NO_USABLE_LOCATIONS -> R.string.timeline_error_no_locations
+        TimelineParseReason.UNSUPPORTED_FORMAT -> R.string.import_failed_detail
+    }
+
+    private fun setTimelineLoading(loading: Boolean, stage: Int = R.string.opening_timeline) {
+        editor.loadingGroup.visibility = if (loading) View.VISIBLE else View.GONE
+        if (loading) editor.loadingStageText.setText(stage)
+        editor.importButton.isEnabled = !loading
+        editor.exportHelpButton.isEnabled = !loading
+    }
+
+    private fun rememberTimelineSource(uri: Uri) {
+        if (!persistUriAccess(uri, includeWrite = false)) return
+        val previous = timelineSourceStore.load()
+        if (timelineSourceStore.replace(uri)) {
+            if (previous != null && previous != uri) releaseUriAccess(previous)
+        } else if (previous != uri) {
+            releaseUriAccess(uri)
+        }
+    }
+
+    private fun prepareTimeline(loaded: Timeline): PreparedTimeline {
+        val filtered = LocationOutlierFilter.filter(loaded.points, locationFilterMode)
+        val rendered = if (filtered.points === loaded.points) loaded else Timeline(filtered.points)
+        val initialPeriod = TimelinePeriod.sameYear(loaded.years.first())
+        val initialJourney = rendered.forRange(initialPeriod)
+        return PreparedTimeline(
+            source = loaded,
+            render = rendered,
+            initialJourney = initialJourney,
+            ignoredCount = (loaded.countForRange(initialPeriod) - initialJourney.points.size).coerceAtLeast(0),
+        )
+    }
+
+    private fun configureYears(
+        loaded: Timeline,
+        initialJourney: Journey,
+        ignoredCount: Int,
+        startInRawMode: Boolean = false,
+    ) {
+        val years = loaded.years
+        val labels = years.map { NumberFormat.getIntegerInstance().apply { isGroupingUsed = false }.format(it) }
+        editor.startYearDropdown.setAdapter(SelectionArrayAdapter(this, labels))
+        editor.endYearDropdown.setAdapter(SelectionArrayAdapter(this, labels))
+        makeDropdownOpenReliably(editor.startYearDropdown)
+        makeDropdownOpenReliably(editor.endYearDropdown)
+        editor.startYearDropdown.setOnItemClickListener { _, _, position, _ ->
+            selectedStartYear = years[position]
+            normalizeRange(changedStart = true)
+        }
+        editor.endYearDropdown.setOnItemClickListener { _, _, position, _ ->
+            selectedEndYear = years[position]
+            normalizeRange(changedStart = false)
+        }
+        selectedStartYear = years.first()
+        selectedEndYear = years.first()
+        exactDateRangeEnabled = false
+        rawSignalsEnabled = startInRawMode
+        rawOnlyImport = startInRawMode
+        selectedStartDate = null
+        selectedEndDate = null
+        editor.exactDateSwitch.isChecked = false
+        editor.rawSignalsSwitch.isChecked = startInRawMode
+        editor.rawSignalsSwitch.visibility = if (rawSignalPoints.isNotEmpty() && !rawOnlyImport) View.VISIBLE else View.GONE
+        updateExactDateControls()
+        updateRawSignalsControls()
+        updateYearDropdowns()
+        applySelectedJourney(initialJourney, ignoredCount)
+        updateResolvedTitle()
+    }
+
+    private fun selectRange() {
+        if (rawSignalsEnabled) {
+            val period = rawSignalsPeriod() ?: return
+            val selected = renderRawSignalsTimeline?.forRange(period) ?: Journey.from(emptyList(), period)
+            applySelectedJourney(selected, rawSignalProcessing?.rejectedCount ?: 0)
+            return
+        }
+        val period = currentPeriod() ?: return
+        val selected = if (exactDateRangeEnabled) {
+            val start = selectedStartDate ?: return
+            val end = selectedEndDate ?: return
+            renderTimeline?.forDateRange(start, end)
+        } else {
+            renderTimeline?.forRange(period)
+        } ?: return
+        val unfilteredCount = if (exactDateRangeEnabled) {
+            timeline?.countForDateRange(selectedStartDate ?: return, selectedEndDate ?: return)
+        } else {
+            timeline?.countForRange(period)
+        }
+        val ignoredCount = ((unfilteredCount ?: selected.points.size) - selected.points.size).coerceAtLeast(0)
+        applySelectedJourney(selected, ignoredCount)
+    }
+
+    private fun applySelectedJourney(selected: Journey, ignoredCount: Int) {
+        animation?.cancel()
+        journey = selected
+        selectedIgnoredCount = ignoredCount
+        editor.timelineView.journey = selected
+        editor.timelineSeek.progress = 0
+        showProgress(0f)
+        editor.videoReadyGroup.visibility = View.GONE
+        editor.periodSummaryText.text = selectedPeriodSummary(selected, ignoredCount)
+        updateCameraPreparationUi()
+    }
+
+    internal fun selectedPeriodSummary(selected: Journey, ignoredCount: Int = 0): String {
+        val number = NumberFormat.getNumberInstance().apply { maximumFractionDigits = 0 }
+        val unit = resolvedDistanceUnit()
+        if (selected.points.isEmpty()) return withOutlierSummary(getString(R.string.selected_period_empty), ignoredCount)
+        if (selected.points.size == 1) return withOutlierSummary(getString(R.string.selected_period_one_point), ignoredCount)
+        if (rawSignalsEnabled) {
+            return getString(
+                R.string.raw_location_summary,
+                number.format(selected.points.size),
+                number.format(unit.fromKilometers(selected.totalDistanceKm)),
+                unit.symbol,
+                number.format(rawSignalProcessing?.rejectedCount ?: ignoredCount),
+            )
+        }
+        if (selected.totalDistanceKm <= 0) {
+            return withOutlierSummary(
+                getString(R.string.selected_period_no_movement, number.format(selected.points.size)),
+                ignoredCount,
+            )
+        }
+        val range = selected.period
+        val period = if (exactDateRangeEnabled && selectedStartDate != null && selectedEndDate != null) {
+            getString(
+                R.string.exact_date_range,
+                formatExactDate(selectedStartDate!!),
+                formatExactDate(selectedEndDate!!),
+            )
+        } else if (
+            range.startYear == range.endYear &&
+            range.startMonth == 1 &&
+            range.endMonth == 12
+        ) {
+            NumberFormat.getIntegerInstance().apply { isGroupingUsed = false }.format(range.startYear)
+        } else if (range.startYear == range.endYear) {
+            getString(
+                R.string.period_same_year,
+                monthNames[range.startMonth - 1],
+                monthNames[range.endMonth - 1],
+                range.startYear,
+            )
+        } else {
+            getString(
+                R.string.period_cross_year,
+                monthNames[range.startMonth - 1],
+                range.startYear,
+                monthNames[range.endMonth - 1],
+                range.endYear,
+            )
+        }
+        return withOutlierSummary(
+            getString(
+                R.string.selected_period_summary,
+                number.format(selected.points.size),
+                number.format(unit.fromKilometers(selected.totalDistanceKm)),
+                unit.symbol,
+                period,
+            ),
+            ignoredCount,
+        )
+    }
+
+    private fun withOutlierSummary(summary: String, ignoredCount: Int): String {
+        if (ignoredCount <= 0) return summary
+        return summary + "\n" + resources.getQuantityString(
+            R.plurals.location_outliers_ignored,
+            ignoredCount,
+            ignoredCount,
+        )
+    }
+
+    internal fun canCreateVideo(selected: Journey): Boolean =
+        selected.points.size >= 2 && selected.totalDistanceKm > 0
+
+    private fun configureMonthDropdowns() {
+        editor.startMonthDropdown.setAdapter(SelectionArrayAdapter(this, monthNames))
+        editor.endMonthDropdown.setAdapter(SelectionArrayAdapter(this, monthNames))
+        editor.startMonthDropdown.setText(monthNames.first(), false)
+        editor.endMonthDropdown.setText(monthNames.last(), false)
+        makeDropdownOpenReliably(editor.startMonthDropdown)
+        makeDropdownOpenReliably(editor.endMonthDropdown)
+        editor.startMonthDropdown.setOnItemClickListener { _, _, position, _ ->
+            selectedStartMonth = position + 1
+            normalizeRange(changedStart = true)
+        }
+        editor.endMonthDropdown.setOnItemClickListener { _, _, position, _ ->
+            selectedEndMonth = position + 1
+            normalizeRange(changedStart = false)
+        }
+    }
+
+    private fun configureExactDates() {
+        editor.exactDateSwitch.setOnCheckedChangeListener { _, checked ->
+            exactDateRangeEnabled = checked
+            if (checked && (selectedStartDate == null || selectedEndDate == null)) {
+                resetExactDatesToSelectedMonths()
+            }
+            updateExactDateControls()
+            updateResolvedTitle()
+            selectRange()
+        }
+        editor.exactDateRangeButton.setOnClickListener { showExactDatePicker() }
+        editor.rawSignalsSwitch.setOnCheckedChangeListener { _, checked ->
+            rawSignalsEnabled = (checked || rawOnlyImport) && rawSignalPoints.isNotEmpty()
+            rebuildRawSignalsTimeline()
+            updateRawSignalsControls()
+            selectRange()
+            updateResolvedTitle()
+        }
+        editor.rawAccuracyInput.doAfterTextChanged {
+            if (rawSignalsEnabled) {
+                rebuildRawSignalsTimeline()
+                selectRange()
+            }
+        }
+        updateExactDateControls()
+        updateRawSignalsControls()
+    }
+
+    private fun updateRawSignalsControls() {
+        editor.periodDateControlsGroup.visibility = if (rawSignalsEnabled) View.GONE else View.VISIBLE
+        editor.exactDateSwitch.visibility = if (rawSignalsEnabled) View.GONE else View.VISIBLE
+        editor.exactDateRangeButton.visibility = if (!rawSignalsEnabled && exactDateRangeEnabled) View.VISIBLE else View.GONE
+        editor.rawSignalsDescription.visibility = if (rawSignalsEnabled) View.VISIBLE else View.GONE
+        editor.rawAccuracyLayout.visibility = if (rawSignalsEnabled) View.VISIBLE else View.GONE
+    }
+
+    private fun rebuildRawSignalsTimeline(): RawSignalProcessingResult? {
+        val rawLimit = editor.rawAccuracyInput.text?.toString()?.trim().orEmpty()
+        val maximumAccuracy = if (rawLimit.isEmpty()) {
+            null
+        } else {
+            rawLimit.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
+        }
+        if (rawLimit.isNotEmpty() && maximumAccuracy == null) {
+            editor.rawAccuracyLayout.error = getString(R.string.raw_accuracy_invalid)
+            rawSignalProcessing = null
+            renderRawSignalsTimeline = null
+            return null
+        }
+        editor.rawAccuracyLayout.error = null
+        val result = RawSignalProcessor.process(rawSignalPoints, maximumAccuracy)
+        rawSignalProcessing = result
+        renderRawSignalsTimeline = result.points.takeIf { it.isNotEmpty() }?.let(::Timeline)
+        return result
+    }
+
+    private fun rawSignalsPeriod(): TimelinePeriod? {
+        val points = renderRawSignalsTimeline?.points ?: return null
+        if (points.isEmpty()) return null
+        val zone = ZoneId.systemDefault()
+        return TimelinePeriod(
+            YearMonth.from(points.first().instant.atZone(zone)),
+            YearMonth.from(points.last().instant.atZone(zone)),
+        )
+    }
+
+    private fun showExactDatePicker() {
+        val start = selectedStartDate ?: currentPeriod()?.start?.atDay(1) ?: return
+        val end = selectedEndDate ?: currentPeriod()?.endInclusive?.atEndOfMonth() ?: return
+        val picker = MaterialDatePicker.Builder.dateRangePicker()
+            .setTitleText(R.string.choose_exact_dates)
+            .setSelection(AndroidPair(datePickerMillis(start), datePickerMillis(end)))
+            .build()
+        picker.addOnPositiveButtonClickListener { range ->
+            val pickedStart = Instant.ofEpochMilli(range.first).atZone(ZoneOffset.UTC).toLocalDate()
+            val pickedEnd = Instant.ofEpochMilli(range.second).atZone(ZoneOffset.UTC).toLocalDate()
+            selectedStartDate = pickedStart
+            selectedEndDate = pickedEnd
+            selectedStartYear = pickedStart.year
+            selectedEndYear = pickedEnd.year
+            selectedStartMonth = pickedStart.monthValue
+            selectedEndMonth = pickedEnd.monthValue
+            updateYearDropdowns()
+            editor.startMonthDropdown.setText(monthNames[selectedStartMonth - 1], false)
+            editor.endMonthDropdown.setText(monthNames[selectedEndMonth - 1], false)
+            updateExactDateControls()
+            updateResolvedTitle()
+            selectRange()
+        }
+        picker.show(supportFragmentManager, "exact-date-range")
+    }
+
+    private fun resetExactDatesToSelectedMonths() {
+        val period = currentPeriod() ?: return
+        selectedStartDate = period.start.atDay(1)
+        selectedEndDate = period.endInclusive.atEndOfMonth()
+    }
+
+    private fun updateExactDateControls() {
+        editor.exactDateRangeButton.visibility = if (exactDateRangeEnabled) View.VISIBLE else View.GONE
+        val start = selectedStartDate
+        val end = selectedEndDate
+        editor.exactDateRangeButton.text = if (start != null && end != null) {
+            getString(R.string.exact_date_range, formatExactDate(start), formatExactDate(end))
+        } else {
+            getString(R.string.choose_exact_dates)
+        }
+    }
+
+    private fun formatExactDate(date: LocalDate): String = DateTimeFormatter
+        .ofLocalizedDate(FormatStyle.MEDIUM)
+        .withLocale(resources.configuration.locales[0])
+        .format(date)
+
+    private fun datePickerMillis(date: LocalDate): Long = date
+        .atStartOfDay(ZoneOffset.UTC)
+        .toInstant()
+        .toEpochMilli()
+
+    private fun normalizeRange(changedStart: Boolean) {
+        val startYear = selectedStartYear ?: return
+        val endYear = selectedEndYear ?: return
+        val start = YearMonth.of(startYear, selectedStartMonth)
+        val end = YearMonth.of(endYear, selectedEndMonth)
+        if (start > end) {
+            if (changedStart) {
+                selectedEndYear = start.year
+                selectedEndMonth = start.monthValue
+            } else {
+                selectedStartYear = end.year
+                selectedStartMonth = end.monthValue
+            }
+            updateYearDropdowns()
+            editor.startMonthDropdown.setText(monthNames[selectedStartMonth - 1], false)
+            editor.endMonthDropdown.setText(monthNames[selectedEndMonth - 1], false)
+        }
+        if (exactDateRangeEnabled) {
+            resetExactDatesToSelectedMonths()
+            updateExactDateControls()
+        }
+        updateResolvedTitle()
+        selectRange()
+    }
+
+    private fun updateYearDropdowns() {
+        val formatter = NumberFormat.getIntegerInstance().apply { isGroupingUsed = false }
+        selectedStartYear?.let { editor.startYearDropdown.setText(formatter.format(it), false) }
+        selectedEndYear?.let { editor.endYearDropdown.setText(formatter.format(it), false) }
+    }
+
+    private fun currentPeriod(): TimelinePeriod? {
+        val startYear = selectedStartYear ?: return null
+        val endYear = selectedEndYear ?: return null
+        return TimelinePeriod(
+            start = YearMonth.of(startYear, selectedStartMonth),
+            endInclusive = YearMonth.of(endYear, selectedEndMonth),
+        )
+    }
+
+    private fun togglePreview() {
+        journey ?: return
+        if (animation?.isPaused == true) {
+            animation?.resume()
+            editor.playButton.text = getString(R.string.pause_preview)
+            return
+        }
+        if (animation?.isRunning == true) {
+            animation?.pause()
+            editor.playButton.text = getString(R.string.preview)
+            return
+        }
+        val start = if (editor.timelineSeek.progress >= 1000) {
+            editor.timelineSeek.progress = 0
+            showProgress(0f)
+            0
+        } else editor.timelineSeek.progress
+        editor.timelineView.journeyDurationSeconds = selectedDurationSeconds()
+        val durationMs = (TimelineAnimation.totalDurationSeconds(selectedDurationSeconds()) * 1000f).toLong()
+        animation = ValueAnimator.ofInt(start, 1000).apply {
+            duration = ((1000 - start) / 1000f * durationMs).toLong().coerceAtLeast(250)
+            addUpdateListener { value ->
+                val progress = value.animatedValue as Int
+                editor.timelineSeek.progress = progress
+                showProgress(progress / 1000f)
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationStart(animation: android.animation.Animator) {
+                    editor.playButton.text = getString(R.string.pause_preview)
+                }
+
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    editor.playButton.text = getString(R.string.preview)
+                }
+
+                override fun onAnimationCancel(animation: android.animation.Animator) {
+                    editor.playButton.text = getString(R.string.preview)
+                }
+            })
+            start()
+        }
+    }
+
+    private fun showProgress(progress: Float) {
+        editor.timelineView.progress = progress
+    }
+
+    private fun configureAdvancedSettings() {
+        val aspectRatioLabels = listOf(
+            R.string.aspect_square,
+            R.string.aspect_portrait,
+            R.string.aspect_landscape,
+        ).map(::getString)
+        val cameraLabels = listOf(
+            R.string.camera_fixed,
+            R.string.camera_steady,
+            R.string.camera_dynamic,
+            R.string.camera_close_up,
+        ).map(::getString)
+        val compressionLabels = listOf(
+            R.string.compression_off,
+            R.string.compression_balanced,
+            R.string.compression_strong,
+            R.string.compression_stronger,
+        ).map(::getString)
+        val resolutionLabels = listOf(
+            R.string.resolution_480,
+            R.string.resolution_720,
+            R.string.resolution_1080,
+        ).map(::getString)
+        val tripDetectionLabels = listOf(
+            R.string.trip_detection_conservative,
+            R.string.trip_detection_balanced,
+            R.string.trip_detection_sensitive,
+        ).map(::getString)
+        val localFramingLabels = listOf(
+            R.string.local_framing_off,
+            R.string.local_framing_balanced,
+            R.string.local_framing_close,
+        ).map(::getString)
+
+        listOf(
+            settingsScreen.aspectRatioDropdown to aspectRatioLabels,
+            settingsScreen.cameraMovementDropdown to cameraLabels,
+            settingsScreen.longTripDropdown to compressionLabels,
+            settingsScreen.videoQualityDropdown to resolutionLabels,
+            settingsScreen.tripDetectionDropdown to tripDetectionLabels,
+            settingsScreen.localFramingDropdown to localFramingLabels,
+        ).forEach { (dropdown, labels) ->
+            dropdown.setAdapter(SelectionArrayAdapter(this, labels))
+            makeDropdownOpenReliably(dropdown)
+        }
+
+        settingsScreen.aspectRatioDropdown.setOnItemClickListener { _, _, position, _ ->
+            updateAdvancedSettings(
+                cameraSettings.copy(
+                    videoQuality = cameraSettings.videoQuality.withAspectRatio(VideoAspectRatio.entries[position]),
+                ),
+            )
+        }
+        settingsScreen.cameraMovementDropdown.setOnItemClickListener { _, _, position, _ ->
+            updateAdvancedSettings(cameraSettings.copy(cameraMovement = CameraMovement.values()[position]))
+        }
+        settingsScreen.tripDetectionDropdown.setOnItemClickListener { _, _, position, _ ->
+            updateAdvancedSettings(cameraSettings.copy(tripDetection = TripDetection.entries[position]))
+        }
+        settingsScreen.localFramingDropdown.setOnItemClickListener { _, _, position, _ ->
+            updateAdvancedSettings(cameraSettings.copy(localFraming = LocalFraming.entries[position]))
+        }
+        settingsScreen.longTripDropdown.setOnItemClickListener { _, _, position, _ ->
+            updateAdvancedSettings(cameraSettings.copy(longTripCompression = LongTripCompression.values()[position]))
+        }
+        settingsScreen.videoQualityDropdown.setOnItemClickListener { _, _, position, _ ->
+            updateAdvancedSettings(
+                cameraSettings.copy(
+                    videoQuality = cameraSettings.videoQuality.withResolution(VideoResolution.entries[position]),
+                ),
+                presetRelevantChange = false,
+            )
+        }
+        settingsScreen.resetAdvancedSettingsButton.setOnClickListener {
+            markPresetCustom(clearDefault = true)
+            settingsViewModel.resetVideoDefaults()
+            val state = settingsViewModel.state.value
+            applyAdvancedSettings(state.camera)
+            Snackbar.make(binding.root, R.string.video_defaults_restored, Snackbar.LENGTH_SHORT).show()
+        }
+        applyAdvancedSettings(settingsViewModel.state.value.camera)
+    }
+
+    private fun configurePresets() {
+        presetsConfigured = true
+        val defaultId = presetRepository.defaultPresetId()
+        activePresetId = presetRepository.presets().firstOrNull {
+            it.id == defaultId && it.values == PresetValues.from(cameraSettings)
+        }?.id
+        editor.presetDropdown.setOnItemClickListener { _, _, position, _ ->
+            if (position == 0) {
+                markPresetCustom()
+            } else {
+                presetRepository.presets().getOrNull(position - 1)?.let(::applyPreset)
+            }
+        }
+        makeDropdownOpenReliably(editor.presetDropdown)
+        editor.presetSaveButton.setOnClickListener { saveCurrentPreset() }
+        editor.presetShareButton.setOnClickListener { selectedPreset()?.let(::sharePreset) }
+        editor.presetMoreButton.setOnClickListener { selectedPreset()?.let(::showPresetActions) }
+        renderPresetSelection()
+    }
+
+    private fun restoreDraftSettings(savedState: Bundle?) {
+        savedState ?: return
+        val restored = runCatching {
+            CameraSettings(
+                cameraMovement = CameraMovement.valueOf(savedState.getString(STATE_DRAFT_CAMERA)!!),
+                longTripCompression = LongTripCompression.valueOf(savedState.getString(STATE_DRAFT_PACING)!!),
+                videoQuality = VideoQuality.valueOf(savedState.getString(STATE_DRAFT_QUALITY)!!),
+                tripDetection = TripDetection.valueOf(savedState.getString(STATE_DRAFT_TRIP_DETECTION)!!),
+                localFraming = LocalFraming.valueOf(savedState.getString(STATE_DRAFT_LOCAL_FRAMING)!!),
+            )
+        }.getOrNull() ?: return
+        val restoredPresetId = savedState.getString(STATE_ACTIVE_PRESET_ID)
+        activePresetId = presetRepository.presets().firstOrNull {
+            it.id == restoredPresetId && it.values == PresetValues.from(restored)
+        }?.id
+        applyAdvancedSettings(restored)
+        renderPresetSelection()
+    }
+
+    private fun selectedPreset(): VideoPreset? = activePresetId?.let { selectedId ->
+        presetRepository.presets().firstOrNull { it.id == selectedId }
+    }
+
+    private fun applyPreset(preset: VideoPreset) {
+        activePresetId = preset.id
+        applyAdvancedSettings(preset.values.applyTo(cameraSettings))
+        renderPresetSelection()
+    }
+
+    private fun applySharedPreset(values: PresetValues, savedId: String? = null) {
+        activePresetId = savedId
+        applyAdvancedSettings(values.applyTo(cameraSettings))
+        renderPresetSelection()
+    }
+
+    private fun markPresetCustom(clearDefault: Boolean = false) {
+        activePresetId = null
+        if (clearDefault) presetRepository.setDefaultPresetId(null)
+        if (presetsConfigured) renderPresetSelection()
+    }
+
+    private fun renderPresetSelection() {
+        val presets = presetRepository.presets()
+        val labels = listOf(getString(R.string.preset_custom)) + presets.map(VideoPreset::name)
+        editor.presetDropdown.setAdapter(SelectionArrayAdapter(this, labels))
+        val selected = selectedPreset()
+        editor.presetDropdown.setText(selected?.name ?: getString(R.string.preset_custom), false)
+        editor.presetSummaryText.setText(
+            if (selected == null) R.string.preset_custom_summary else R.string.preset_applied_summary,
+        )
+        editor.presetShareButton.isEnabled = selected != null && !exportingVideo
+        editor.presetMoreButton.isEnabled = selected != null && !exportingVideo
+        editor.presetSaveButton.isEnabled = !exportingVideo
+        editor.presetDropdown.isEnabled = !exportingVideo
+    }
+
+    private fun saveCurrentPreset() {
+        if (presetRepository.presets().size >= PresetRepository.MAX_PRESETS) {
+            Snackbar.make(binding.root, R.string.preset_limit_reached, Snackbar.LENGTH_LONG).show()
+            return
+        }
+        showPresetNameDialog { name ->
+            val preset = presetRepository.add(name, PresetValues.from(cameraSettings))
+            activePresetId = preset.id
+            renderPresetSelection()
+            Snackbar.make(binding.root, R.string.preset_saved, Snackbar.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun showPresetActions(preset: VideoPreset) {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.preset_actions)
+            .setItems(
+                arrayOf(
+                    getString(R.string.rename_preset),
+                    getString(R.string.set_preset_default),
+                    getString(R.string.delete_preset),
+                ),
+            ) { _, position ->
+                when (position) {
+                    0 -> showPresetNameDialog(preset.name, preset.id) { name ->
+                        presetRepository.rename(preset.id, name)?.let {
+                            renderPresetSelection()
+                            Snackbar.make(binding.root, R.string.preset_renamed, Snackbar.LENGTH_SHORT).show()
+                        }
+                    }
+                    1 -> {
+                        presetRepository.setDefaultPresetId(preset.id)
+                        settingsViewModel.updateCamera(cameraSettings)
+                        Snackbar.make(binding.root, R.string.preset_default_set, Snackbar.LENGTH_SHORT).show()
+                    }
+                    2 -> confirmDeletePreset(preset)
+                }
+            }
+            .show()
+    }
+
+    private fun confirmDeletePreset(preset: VideoPreset) {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.delete_preset_title)
+            .setMessage(R.string.delete_preset_message)
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.delete_preset) { _, _ ->
+                if (presetRepository.delete(preset.id)) {
+                    if (activePresetId == preset.id) activePresetId = null
+                    renderPresetSelection()
+                    Snackbar.make(binding.root, R.string.preset_deleted, Snackbar.LENGTH_SHORT).show()
+                }
+            }
+            .show()
+    }
+
+    private fun showPresetNameDialog(
+        initialName: String = "",
+        excludingId: String? = null,
+        onValid: (String) -> Unit,
+    ) {
+        val input = TextInputEditText(this).apply {
+            id = R.id.presetNameInput
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            setText(initialName)
+            selectAll()
+        }
+        val inputLayout = TextInputLayout(this).apply {
+            hint = getString(R.string.preset_name)
+            counterMaxLength = PresetRepository.MAX_NAME_CODE_POINTS
+            isCounterEnabled = true
+            addView(input)
+        }
+        val margin = (24 * resources.displayMetrics.density).toInt()
+        inputLayout.setPadding(margin, 0, margin, 0)
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(if (excludingId == null) R.string.save_preset else R.string.rename_preset)
+            .setView(inputLayout)
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.save_preset, null)
+            .create()
+        dialog.show()
+        dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+            when (val result = presetRepository.validateName(input.text?.toString().orEmpty(), excludingId)) {
+                PresetNameResult.Empty -> inputLayout.error = getString(R.string.preset_name_empty)
+                PresetNameResult.TooLong -> inputLayout.error = getString(R.string.preset_name_too_long)
+                PresetNameResult.Duplicate -> inputLayout.error = getString(R.string.preset_name_duplicate)
+                is PresetNameResult.Valid -> {
+                    inputLayout.error = null
+                    onValid(result.name)
+                    dialog.dismiss()
+                }
+            }
+        }
+    }
+
+    private fun sharePreset(preset: VideoPreset) {
+        val link = PresetLink.create(preset.values)
+        val share = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, link)
+        }
+        runCatching { startActivity(Intent.createChooser(share, getString(R.string.share_preset))) }
+            .onFailure {
+                Snackbar.make(binding.root, R.string.web_page_unavailable, Snackbar.LENGTH_LONG).show()
+            }
+    }
+
+    private fun showIncomingPreset(uri: Uri) {
+        when (val decoded = PresetLink.parse(uri.toString())) {
+            is PresetDecodeResult.Success -> {
+                val message = presetValueSummary(decoded.values) + "\n\n" +
+                    getString(R.string.shared_preset_privacy)
+                MaterialAlertDialogBuilder(this)
+                    .setTitle(R.string.shared_preset)
+                    .setMessage(message)
+                    .setNegativeButton(R.string.cancel, null)
+                    .setNeutralButton(R.string.save_and_use_preset) { _, _ ->
+                        if (presetRepository.presets().size >= PresetRepository.MAX_PRESETS) {
+                            Snackbar.make(binding.root, R.string.preset_limit_reached, Snackbar.LENGTH_LONG).show()
+                        } else {
+                            showPresetNameDialog { name ->
+                                val preset = presetRepository.add(name, decoded.values)
+                                applySharedPreset(decoded.values, preset.id)
+                                Snackbar.make(binding.root, R.string.preset_saved, Snackbar.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                    .setPositiveButton(R.string.use_preset) { _, _ -> applySharedPreset(decoded.values) }
+                    .show()
+            }
+            PresetDecodeResult.Invalid, PresetDecodeResult.Unsupported -> {
+                MaterialAlertDialogBuilder(this)
+                    .setTitle(R.string.preset_link_unsupported_title)
+                    .setMessage(R.string.preset_link_unsupported_message)
+                    .setPositiveButton(R.string.done, null)
+                    .show()
+            }
+        }
+    }
+
+    private fun presetValueSummary(values: PresetValues): String = listOf(
+        R.string.aspect_ratio to listOf(
+            R.string.aspect_square,
+            R.string.aspect_portrait,
+            R.string.aspect_landscape,
+        )[values.aspectRatio.ordinal],
+        R.string.camera_movement to listOf(
+            R.string.camera_fixed,
+            R.string.camera_steady,
+            R.string.camera_dynamic,
+            R.string.camera_close_up,
+        )[values.cameraMovement.ordinal],
+        R.string.trip_detection to listOf(
+            R.string.trip_detection_conservative,
+            R.string.trip_detection_balanced,
+            R.string.trip_detection_sensitive,
+        )[values.tripDetection.ordinal],
+        R.string.episode_framing to listOf(
+            R.string.local_framing_off,
+            R.string.local_framing_balanced,
+            R.string.local_framing_close,
+        )[values.localFraming.ordinal],
+        R.string.long_trip_compression to listOf(
+            R.string.compression_off,
+            R.string.compression_balanced,
+            R.string.compression_strong,
+            R.string.compression_stronger,
+        )[values.longTripCompression.ordinal],
+    ).joinToString("\n") { (label, value) ->
+        getString(R.string.preset_value_format, getString(label), getString(value))
+    }
+
+    private fun configureLocationFiltering() {
+        locationFilterMode = settingsViewModel.state.value.locationFilter
+        settingsScreen.locationFilterSwitch.isChecked = locationFilterMode == LocationFilterMode.CONSERVATIVE
+        settingsScreen.locationFilterSwitch.setOnCheckedChangeListener { _, checked ->
+            locationFilterMode = if (checked) LocationFilterMode.CONSERVATIVE else LocationFilterMode.OFF
+            settingsViewModel.updateLocationFilter(locationFilterMode)
+            rebuildRenderTimeline(reselect = true)
+        }
+    }
+
+    private fun configureDistanceUnitSelection() {
+        distanceUnitPreference = settingsViewModel.state.value.distanceUnit
+        val dropdown = settingsScreen.distanceUnitDropdown
+        dropdown.setAdapter(SelectionArrayAdapter(this, distanceUnitLabels()))
+        makeDropdownOpenReliably(dropdown)
+        updateDistanceUnitLabel()
+        dropdown.setOnItemClickListener { _, _, position, _ ->
+            applyDistanceUnitPreference(DistanceUnitPreference.entries[position])
+        }
+    }
+
+    private fun applyDistanceUnitPreference(preference: DistanceUnitPreference, save: Boolean = true) {
+        distanceUnitPreference = preference
+        if (save) settingsViewModel.updateDistanceUnit(preference)
+        updateDistanceUnitLabel()
+        editor.timelineView.renderText = currentRenderText()
+        journey?.let { editor.periodSummaryText.text = selectedPeriodSummary(it, selectedIgnoredCount) }
+        showProgress(editor.timelineSeek.progress / 1000f)
+    }
+
+    private fun updateDistanceUnitLabel() {
+        val dropdown = settingsScreen.distanceUnitDropdown
+        val labels = distanceUnitLabels()
+        dropdown.setAdapter(SelectionArrayAdapter(this, labels))
+        dropdown.setText(labels[distanceUnitPreference.ordinal], false)
+    }
+
+    private fun distanceUnitLabels(): List<String> {
+        val automatic = getString(
+            R.string.distance_unit_automatic_resolved,
+            getString(R.string.distance_unit_automatic),
+            distanceUnitName(DistanceUnit.automatic(systemLocale())),
+        )
+        return listOf(
+            automatic,
+            getString(R.string.distance_unit_kilometers),
+            getString(R.string.distance_unit_miles),
+        )
+    }
+
+    private fun distanceUnitName(unit: DistanceUnit): String = getString(
+        when (unit) {
+            DistanceUnit.KILOMETERS -> R.string.distance_unit_kilometers
+            DistanceUnit.MILES -> R.string.distance_unit_miles
+        },
+    )
+
+    private fun resolvedDistanceUnit(): DistanceUnit = distanceUnitPreference.resolve(systemLocale())
+
+    private fun systemLocale(): Locale =
+        Resources.getSystem().configuration.locales[0] ?: Locale.getDefault(Locale.Category.FORMAT)
+
+    private fun configureLanguageSelection() {
+        val labels = listOf(
+            getString(R.string.language_system_default),
+            getString(R.string.language_name_en),
+            getString(R.string.language_name_ko),
+            getString(R.string.language_name_ja),
+            getString(R.string.language_name_zh_cn),
+            getString(R.string.language_name_zh_tw),
+            getString(R.string.language_name_es),
+            getString(R.string.language_name_fr),
+            getString(R.string.language_name_de),
+            getString(R.string.language_name_pt_br),
+        )
+        val dropdown = settingsScreen.languageDropdown
+        dropdown.setAdapter(SelectionArrayAdapter(this, labels))
+        makeDropdownOpenReliably(dropdown)
+        updateLanguageSelectionLabel()
+        dropdown.post(::updateLanguageSelectionLabel)
+        dropdown.setOnItemClickListener { _, _, position, _ ->
+            val locales = AppLanguage.localesForSelection(position)
+            if (AppCompatDelegate.getApplicationLocales() != locales) {
+                AppCompatDelegate.setApplicationLocales(locales)
+            }
+        }
+    }
+
+    private fun updateLanguageSelectionLabel() {
+        val dropdown = settingsScreen.languageDropdown
+        val selected = AppLanguage.selectionIndex(currentApplicationLanguageTags())
+        dropdown.setText(dropdown.adapter.getItem(selected).toString(), false)
+    }
+
+    private fun configureCameraPreparation() {
+        editor.timelineView.onCameraPreparationChanged = { ready ->
+            if (ready) {
+                editor.timelineView.runAfterNextFrameRendered {
+                    pendingImportCompletionUri?.let(timelineSourceStore::completeImport)
+                    pendingImportCompletionUri = null
+                }
+            }
+            updateCameraPreparationUi()
+        }
+        editor.timelineView.onCameraPreparationFailed = { error ->
+            Log.e(TAG, "Timeline camera preparation failed", error)
+            editor.statusText.setText(R.string.import_failed_detail)
+        }
+    }
+
+    private fun updateCameraPreparationUi() {
+        val selected = journey
+        val ready = editor.timelineView.isCameraReady
+        val canCreate = selected?.let(::canCreateVideo) == true && ready
+        editor.playButton.isEnabled = !exportingVideo && canCreate
+        editor.exportButton.isEnabled = !exportingVideo && canCreate && videoFormatSupported
+        editor.timelineSeek.isEnabled = !exportingVideo && ready
+        if (selected != null && !ready && !exportingVideo) {
+            editor.statusText.setText(R.string.preparing_preview)
+        } else if (editor.statusText.text?.toString() == getString(R.string.preparing_preview)) {
+            editor.statusText.text = ""
+        }
+    }
+
+    private fun rebuildRenderTimeline(reselect: Boolean) {
+        val source = timeline
+        if (source == null) {
+            renderTimeline = null
+            return
+        }
+        val result = LocationOutlierFilter.filter(source.points, locationFilterMode)
+        renderTimeline = Timeline(result.points)
+        if (rawSignalPoints.isNotEmpty()) rebuildRawSignalsTimeline()
+        if (reselect && selectedStartYear != null && selectedEndYear != null) selectRange()
+    }
+
+    private fun updateAdvancedSettings(
+        settings: CameraSettings,
+        presetRelevantChange: Boolean = true,
+    ) {
+        if (presetRelevantChange) markPresetCustom(clearDefault = true)
+        settingsViewModel.updateCamera(settings)
+        applyAdvancedSettings(settings)
+    }
+
+    private fun applyAdvancedSettings(settings: CameraSettings) {
+        cameraSettings = settings
+        editor.timelineView.cameraSettings = settings
+        settingsScreen.aspectRatioDropdown.setText(
+            getString(
+                listOf(
+                    R.string.aspect_square,
+                    R.string.aspect_portrait,
+                    R.string.aspect_landscape,
+                )[settings.videoQuality.aspectRatioOption.ordinal],
+            ),
+            false,
+        )
+        settingsScreen.cameraMovementDropdown.setText(
+            getString(
+                listOf(
+                    R.string.camera_fixed,
+                    R.string.camera_steady,
+                    R.string.camera_dynamic,
+                    R.string.camera_close_up,
+                )[settings.cameraMovement.ordinal],
+            ),
+            false,
+        )
+        settingsScreen.cameraMovementHelpText.setText(
+            listOf(
+                R.string.camera_fixed_summary,
+                R.string.camera_steady_summary,
+                R.string.camera_dynamic_summary,
+                R.string.camera_close_up_summary,
+            )[settings.cameraMovement.ordinal],
+        )
+        settingsScreen.tripDetectionDropdown.setText(
+            getString(
+                listOf(
+                    R.string.trip_detection_conservative,
+                    R.string.trip_detection_balanced,
+                    R.string.trip_detection_sensitive,
+                )[settings.tripDetection.ordinal],
+            ),
+            false,
+        )
+        settingsScreen.localFramingDropdown.setText(
+            getString(
+                listOf(
+                    R.string.local_framing_off,
+                    R.string.local_framing_balanced,
+                    R.string.local_framing_close,
+                )[settings.localFraming.ordinal],
+            ),
+            false,
+        )
+        settingsScreen.tripDetectionDropdown.isEnabled = !exportingVideo
+        settingsScreen.localFramingDropdown.isEnabled = !exportingVideo
+        settingsScreen.longTripDropdown.setText(
+            getString(
+                listOf(
+                    R.string.compression_off,
+                    R.string.compression_balanced,
+                    R.string.compression_strong,
+                    R.string.compression_stronger,
+                )[settings.longTripCompression.ordinal],
+            ),
+            false,
+        )
+        settingsScreen.videoQualityDropdown.setText(
+            getString(
+                listOf(
+                    R.string.resolution_480,
+                    R.string.resolution_720,
+                    R.string.resolution_1080,
+                )[settings.videoQuality.resolution.ordinal],
+            ),
+            false,
+        )
+        val warning = videoFormatWarning(settings.videoQuality)
+        videoFormatSupported = warning == null
+        settingsScreen.videoFormatWarningText.text = warning
+        settingsScreen.videoFormatWarningText.visibility = if (warning == null) View.GONE else View.VISIBLE
+        updateCameraPreparationUi()
+        showProgress(editor.timelineSeek.progress / 1000f)
+    }
+
+    private fun videoFormatWarning(format: VideoQuality): String? {
+        if (videoEncoderProfiles.isEmpty()) return null
+        return when (val support = VideoEncoderSupport.select(format, videoEncoderProfiles)) {
+            is EncoderSupport.Supported -> null
+            is EncoderSupport.Unsupported -> support.reason.describe(this, format)
+        }
+    }
+
+    private fun applyDuration(seconds: Int) {
+        require(seconds in VideoDuration.MIN_SECONDS..VideoDuration.MAX_SECONDS)
+        routeDurationSeconds = seconds
+        editor.durationDropdown.setText(
+            resources.getQuantityString(R.plurals.duration_seconds, seconds, seconds),
+            false,
+        )
+        editor.durationWarningText.visibility =
+            if (seconds > VideoDuration.LONG_DURATION_SECONDS) View.VISIBLE else View.GONE
+        animation?.cancel()
+        editor.timelineView.journeyDurationSeconds = seconds
+        showProgress(editor.timelineSeek.progress / 1000f)
+    }
+
+    private fun showCustomDurationDialog() {
+        val input = TextInputEditText(this).apply {
+            id = R.id.customDurationInput
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setText(String.format(Locale.ROOT, "%d", routeDurationSeconds))
+            selectAll()
+        }
+        val inputLayout = TextInputLayout(this).apply {
+            hint = getString(R.string.custom_duration_hint)
+            helperText = getString(R.string.custom_duration_range)
+            addView(input)
+        }
+        val margin = (24 * resources.displayMetrics.density).toInt()
+        inputLayout.setPadding(margin, 0, margin, 0)
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.custom_duration_title)
+            .setView(inputLayout)
+            .setNegativeButton(R.string.cancel) { _, _ -> applyDuration(routeDurationSeconds) }
+            .setPositiveButton(R.string.done, null)
+            .create()
+        dialog.show()
+        dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+            val seconds = VideoDuration.parseCustom(input.text)
+            if (seconds == null) {
+                inputLayout.error = getString(R.string.custom_duration_range)
+            } else {
+                inputLayout.error = null
+                applyDuration(seconds)
+                dialog.dismiss()
+            }
+        }
+        dialog.setOnCancelListener { applyDuration(routeDurationSeconds) }
+    }
+
+    private fun chooseExportDestination() {
+        if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED &&
+            !preferences.getBoolean(NOTIFICATION_PROMPTED, false)
+        ) {
+            preferences.edit { putBoolean(NOTIFICATION_PROMPTED, true) }
+            MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.background_video_title)
+                .setMessage(R.string.background_video_message)
+                .setNegativeButton(R.string.not_now) { _, _ -> openExportDestination() }
+                .setPositiveButton(R.string.continue_action) { _, _ ->
+                    requestNotificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+                .show()
+            return
+        }
+        openExportDestination()
+    }
+
+    private fun openExportDestination() {
+        val selected = journey ?: return
+        animation?.cancel()
+        commitTitlePreferences()
+        val title = resolvedTitle(selected.period)
+        pendingExport = VideoExportRequest(
+            outputUri = "",
+            journey = selected,
+            title = title,
+            durationSeconds = selectedDurationSeconds(),
+            renderText = currentRenderText(),
+            cameraSettings = cameraSettings,
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val request = pendingExport ?: return
+            pendingExport = null
+            runCatching { generatedMedia.createVideoDestination(title, selected.period) }
+                .onSuccess { uri -> uri?.let { startVideoExport(it, request) } }
+                .onFailure {
+                    editor.statusText.setText(R.string.video_request_unavailable)
+                    Snackbar.make(binding.root, R.string.video_export_failed, Snackbar.LENGTH_LONG).show()
+                }
+        } else {
+            createVideo.launch("${generatedMedia.fileBaseName(title, selected.period)}.mp4")
+        }
+    }
+
+    private fun startVideoExport(uri: Uri, request: VideoExportRequest) {
+        val completeRequest = request.copy(outputUri = uri.toString())
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || uri.authority != android.provider.MediaStore.AUTHORITY) {
+            persistUriAccess(uri, includeWrite = true)
+        }
+        val saved = runCatching { VideoExportRequestStore(applicationContext).save(completeRequest) }
+        if (saved.isFailure) {
+            generatedMedia.discard(uri)
+            editor.statusText.text = getString(R.string.video_request_unavailable)
+            Snackbar.make(binding.root, R.string.video_export_failed, Snackbar.LENGTH_LONG).show()
+            return
+        }
+        val snapshot = VideoExportSnapshot(
+            status = VideoExportStatus.RUNNING,
+            progress = ExportProgress(0f, ExportPhase.PREPARING_MAP, 0, 0),
+            startedAtMillis = System.currentTimeMillis(),
+            outputUri = completeRequest.outputUri,
+            title = completeRequest.title,
+        )
+        videoExportViewModel.publish(snapshot)
+        runCatching { VideoExportService.start(applicationContext) }.onFailure {
+            generatedMedia.discard(uri)
+            videoExportViewModel.publish(
+                VideoExportSnapshot(
+                    status = VideoExportStatus.FAILED,
+                    outputUri = uri.toString(),
+                    title = completeRequest.title,
+                    errorMessage = getString(R.string.video_request_unavailable),
+                ),
+            )
+        }
+    }
+
+    private fun observeVideoExport() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                videoExportViewModel.state.collect(::renderVideoExport)
+            }
+        }
+    }
+
+    private fun renderVideoExport(snapshot: VideoExportSnapshot) {
+        when (snapshot.status) {
+            VideoExportStatus.IDLE -> {
+                setExporting(false)
+                hideExportTray()
+            }
+            VideoExportStatus.RUNNING -> {
+                if (lastRenderedExportStatus != VideoExportStatus.RUNNING) exportEtaEstimator.reset()
+                setExporting(true)
+                showRunningExportTray()
+                snapshot.progress?.let(::showExportProgress)
+            }
+            VideoExportStatus.COMPLETE -> {
+                setExporting(false)
+                snapshot.outputUri?.toUri()?.let { uri ->
+                    lastVideoUri = uri
+                    lastVideoTitle = snapshot.title
+                    editor.videoReadyGroup.visibility = View.VISIBLE
+                    val hasOverview = videoMedia.cachedOverview(uri) != null
+                    editor.saveAsButton.isEnabled = true
+                    editor.saveOverviewButton.isEnabled = hasOverview
+                    editor.shareOverviewButton.isEnabled = hasOverview
+                }
+                editor.statusText.text = getString(R.string.video_saved)
+                showCompletedExportTray()
+                if (lastRenderedExportStatus != VideoExportStatus.COMPLETE) renderVideos()
+            }
+            VideoExportStatus.CANCELLED -> {
+                setExporting(false)
+                hideExportTray()
+                editor.statusText.text = getString(R.string.video_creation_cancelled)
+            }
+            VideoExportStatus.FAILED -> {
+                setExporting(false)
+                editor.statusText.setText(R.string.video_export_failed)
+                showFailedExportTray(snapshot.errorMessage)
+            }
+        }
+        lastRenderedExportStatus = snapshot.status
+    }
+
+    private fun showRunningExportTray() {
+        binding.exportStatusTray.visibility = View.VISIBLE
+        binding.exportTrayProgress.visibility = View.VISIBLE
+        binding.exportTrayCancelButton.visibility = View.VISIBLE
+        binding.exportTrayWatchButton.visibility = View.GONE
+        binding.exportTrayShareButton.visibility = View.GONE
+        binding.exportTrayDismissButton.visibility = View.GONE
+        binding.exportTrayRetryButton.visibility = View.GONE
+    }
+
+    private fun showCompletedExportTray() {
+        binding.exportStatusTray.visibility = View.VISIBLE
+        binding.exportTrayProgress.visibility = View.GONE
+        binding.exportTrayCancelButton.visibility = View.GONE
+        binding.exportTrayRetryButton.visibility = View.GONE
+        binding.exportTrayWatchButton.visibility = if (lastVideoUri != null) View.VISIBLE else View.GONE
+        binding.exportTrayShareButton.visibility = if (lastVideoUri != null) View.VISIBLE else View.GONE
+        binding.exportTrayDismissButton.visibility = View.VISIBLE
+        binding.exportTrayStatusText.setText(R.string.video_ready)
+        if (lastRenderedExportStatus != VideoExportStatus.COMPLETE) {
+            announceExportStatus(getString(R.string.video_ready))
+        }
+        lastAnnouncedExportPhase = null
+    }
+
+    private fun showFailedExportTray(message: String?) {
+        binding.exportStatusTray.visibility = View.VISIBLE
+        binding.exportTrayProgress.visibility = View.GONE
+        binding.exportTrayCancelButton.visibility = View.GONE
+        binding.exportTrayWatchButton.visibility = View.GONE
+        binding.exportTrayShareButton.visibility = View.GONE
+        binding.exportTrayDismissButton.visibility = View.GONE
+        binding.exportTrayRetryButton.visibility = View.VISIBLE
+        binding.exportTrayRetryButton.isEnabled = true
+        binding.exportTrayStatusText.text = message ?: getString(R.string.video_export_failed)
+        if (lastRenderedExportStatus != VideoExportStatus.FAILED) {
+            announceExportStatus(binding.exportTrayStatusText.text)
+        }
+        lastAnnouncedExportPhase = null
+    }
+
+    private fun hideExportTray() {
+        binding.exportStatusTray.visibility = View.GONE
+        lastAnnouncedExportPhase = null
+        exportEtaEstimator.reset()
+    }
+
+    private fun showExportProgress(progress: ExportProgress) {
+        binding.exportTrayProgress.progress = (progress.fraction * 1000).toInt()
+        if (progress.phase == ExportPhase.COMPLETE) return
+        val base = when (progress.phase) {
+            ExportPhase.PREPARING_MAP -> getString(
+                R.string.preparing_map_progress,
+                progress.completed,
+                progress.total,
+            )
+            ExportPhase.CREATING_VIDEO -> getString(
+                R.string.creating_video_progress,
+                (progress.completed * 100f / progress.total.coerceAtLeast(1)).toInt(),
+            )
+            ExportPhase.FINISHING_VIDEO -> getString(
+                R.string.finishing_video_progress,
+                (progress.completed * 100f / progress.total.coerceAtLeast(1)).toInt(),
+            )
+            ExportPhase.COMPLETE -> return
+        }
+        val remaining = exportEtaEstimator.estimateRemainingSeconds(
+            progress,
+            SystemClock.elapsedRealtime(),
+        )
+        val status = if (remaining != null) {
+            getString(R.string.progress_with_eta, base, formatRemainingTime(remaining))
+        } else base
+        editor.statusText.text = status
+        binding.exportTrayStatusText.text = status
+        if (lastAnnouncedExportPhase != progress.phase) {
+            announceExportStatus(base)
+            lastAnnouncedExportPhase = progress.phase
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun announceExportStatus(status: CharSequence) {
+        binding.exportTrayStatusText.announceForAccessibility(status)
+    }
+
+    private fun retryVideoExport() {
+        binding.exportTrayRetryButton.isEnabled = false
+        lifecycleScope.launch {
+            val request = withContext(Dispatchers.IO) {
+                VideoExportRequestStore(applicationContext).load()
+            }
+            retryVideoExport(request)
+        }
+    }
+
+    private fun retryVideoExport(request: VideoExportRequest?) {
+        if (request == null) {
+            videoExportViewModel.clear()
+            showNewVideo(loadRemembered = true)
+            Snackbar.make(binding.root, R.string.video_request_unavailable, Snackbar.LENGTH_LONG).show()
+            return
+        }
+        binding.exportTrayRetryButton.isEnabled = true
+        pendingExport = request.copy(outputUri = "")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val retryRequest = pendingExport ?: return
+            pendingExport = null
+            runCatching { generatedMedia.createVideoDestination(retryRequest.title, retryRequest.journey.period) }
+                .onSuccess { uri -> uri?.let { startVideoExport(it, retryRequest) } }
+                .onFailure {
+                    videoExportViewModel.publish(
+                        VideoExportSnapshot(
+                            status = VideoExportStatus.FAILED,
+                            title = retryRequest.title,
+                            errorMessage = getString(R.string.video_request_unavailable),
+                        ),
+                    )
+                }
+        } else {
+            createVideo.launch("${generatedMedia.fileBaseName(request.title, request.journey.period)}.mp4")
+        }
+    }
+
+    private fun formatRemainingTime(seconds: Int): String = if (seconds < 90) {
+        resources.getQuantityString(R.plurals.remaining_seconds, seconds.coerceAtLeast(1), seconds.coerceAtLeast(1))
+    } else {
+        val minutes = ceil(seconds / 60.0).toInt()
+        resources.getQuantityString(R.plurals.remaining_minutes, minutes, minutes)
+    }
+
+    private fun setExporting(exporting: Boolean) {
+        exportingVideo = exporting
+        val canCreate = journey?.let(::canCreateVideo) == true && editor.timelineView.isCameraReady
+        home.deleteAllVideosButton.isEnabled = !exporting
+        editor.importButton.isEnabled = !exporting && editor.loadingGroup.visibility != View.VISIBLE
+        editor.playButton.isEnabled = !exporting && canCreate
+        editor.exportButton.isEnabled = !exporting && canCreate && videoFormatSupported
+        editor.shareButton.isEnabled = !exporting
+        editor.watchVideoButton.isEnabled = !exporting
+        editor.createAnotherButton.isEnabled = !exporting
+        editor.saveAsButton.isEnabled = !exporting && lastVideoUri != null
+        val hasOverview = lastVideoUri?.let { videoMedia.cachedOverview(it) != null } == true
+        editor.saveOverviewButton.isEnabled = !exporting && hasOverview
+        editor.shareOverviewButton.isEnabled = !exporting && hasOverview
+        editor.startYearDropdown.isEnabled = !exporting
+        editor.endYearDropdown.isEnabled = !exporting
+        editor.durationDropdown.isEnabled = !exporting
+        editor.startMonthDropdown.isEnabled = !exporting
+        editor.endMonthDropdown.isEnabled = !exporting
+        editor.exactDateSwitch.isEnabled = !exporting
+        editor.rawSignalsSwitch.isEnabled = !exporting
+        editor.rawAccuracyInput.isEnabled = !exporting
+        editor.exactDateRangeButton.isEnabled = !exporting
+        editor.ownerInput.isEnabled = !exporting
+        editor.titleInput.isEnabled = !exporting
+        settingsScreen.aspectRatioDropdown.isEnabled = !exporting
+        settingsScreen.cameraMovementDropdown.isEnabled = !exporting
+        settingsScreen.tripDetectionDropdown.isEnabled = !exporting
+        settingsScreen.localFramingDropdown.isEnabled = !exporting
+        settingsScreen.longTripDropdown.isEnabled = !exporting
+        settingsScreen.videoQualityDropdown.isEnabled = !exporting
+        settingsScreen.resetAdvancedSettingsButton.isEnabled = !exporting
+        settingsScreen.locationFilterSwitch.isEnabled = !exporting
+        renderPresetSelection()
+        if (exporting) editor.videoReadyGroup.visibility = View.GONE
+        if (!exporting) updateCameraPreparationUi()
+    }
+
+    private fun prepareAnotherVideo() {
+        videoExportViewModel.clear()
+        editor.videoReadyGroup.visibility = View.GONE
+        editor.timelineSeek.progress = 0
+        showProgress(0f)
+        journey?.let { editor.periodSummaryText.text = selectedPeriodSummary(it) }
+    }
+
+    private fun importExistingVideos(uris: List<Uri>) {
+        home.addExistingVideoButton.isEnabled = false
+        home.addExistingVideoButton.setText(R.string.adding_videos)
+        lifecycleScope.launch {
+            var imported = 0
+            var failed = 0
+            uris.forEachIndexed { index, uri ->
+                persistUriAccess(uri, includeWrite = true)
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val metadata = videoMedia.inspect(uri)
+                        runCatching { videoMedia.createThumbnail(uri)?.recycle() }
+                        VideoRecord(
+                            uri = uri.toString(),
+                            title = metadata.fileName.substringBeforeLast('.').ifBlank { getString(R.string.default_title) },
+                            fileName = metadata.fileName,
+                            createdAtMillis = metadata.lastModifiedMillis.takeIf { it > 0 }
+                                ?: System.currentTimeMillis() - index,
+                            durationSeconds = metadata.durationSeconds,
+                        )
+                    }
+                }
+                result.onSuccess { record ->
+                    videoLibraryViewModel.upsert(record)
+                    imported += 1
+                }.onFailure { failed += 1 }
+            }
+            home.addExistingVideoButton.isEnabled = true
+            home.addExistingVideoButton.setText(R.string.add_videos)
+            renderVideos()
+            if (imported > 0) {
+                Snackbar.make(
+                    binding.root,
+                    resources.getQuantityString(R.plurals.videos_added, imported, imported),
+                    Snackbar.LENGTH_LONG,
+                ).show()
+            }
+            if (failed > 0) Snackbar.make(binding.root, R.string.video_import_failed, Snackbar.LENGTH_LONG).show()
+        }
+    }
+
+    private fun renderVideos() {
+        val projects = projectStore.list()
+        home.emptyVideosText.visibility = if (projects.isEmpty()) View.VISIBLE else View.GONE
+        home.emptyVideosText.text = "No saved journeys yet. Tap + below to import a timeline."
+        home.videosListContainer.visibility = if (projects.isEmpty()) View.GONE else View.VISIBLE
+        home.showAllVideosButton.visibility = View.GONE
+        home.deleteAllVideosButton.visibility = View.GONE
+        
+        home.videosList.removeAllViews()
+        projects.forEach { project ->
+            val item = ItemVideoBinding.inflate(layoutInflater, home.videosList, false)
+            item.root.tag = project.id
+            item.videoTitle.text = project.title
+            
+            val formattedDate = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(project.createdAtMillis))
+            val loadedProject = projectStore.load(project.id)
+            val pointsCount = loadedProject?.points?.size ?: 0
+            item.videoDetails.text = "$formattedDate · $pointsCount points"
+            
+            item.videoThumbnail.setImageResource(android.R.drawable.ic_dialog_map)
+            item.videoThumbnail.setPadding(10, 10, 10, 10)
+            
+            item.videoWatchButton.text = "Edit"
+            item.videoWatchButton.isEnabled = true
+            item.videoWatchButton.setOnClickListener { openProject(project.id) }
+            
+            item.videoShareButton.text = "Render"
+            item.videoShareButton.isEnabled = true
+            item.videoShareButton.setOnClickListener { configureVideo(project.id) }
+            
+            item.videoMoreButton.text = "Delete"
+            item.videoMoreButton.isEnabled = true
+            item.videoMoreButton.setOnClickListener {
+                MaterialAlertDialogBuilder(this)
+                    .setTitle("Delete Journey")
+                    .setMessage("Are you sure you want to delete this journey project?")
+                    .setPositiveButton("Delete") { _, _ -> deleteProject(project.id) }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            }
+            
+            item.root.isClickable = true
+            item.root.setOnClickListener { openProject(project.id) }
+            home.videosList.addView(item.root)
+        }
+    }
+
+    private fun videoDetails(record: VideoRecord, available: Boolean): String {
+        val parts = mutableListOf<String>()
+        if (
+            record.startYear != null && record.startMonth != null &&
+            record.endYear != null && record.endMonth != null
+        ) {
+            parts += if (
+                record.startYear == record.endYear &&
+                record.startMonth == 1 && record.endMonth == 12
+            ) {
+                record.startYear.toString()
+            } else if (record.startYear == record.endYear) {
+                getString(
+                    R.string.period_same_year,
+                    monthNames[record.startMonth - 1],
+                    monthNames[record.endMonth - 1],
+                    record.startYear,
+                )
+            } else {
+                getString(
+                    R.string.period_cross_year,
+                    monthNames[record.startMonth - 1],
+                    record.startYear,
+                    monthNames[record.endMonth - 1],
+                    record.endYear,
+                )
+            }
+        }
+        parts += if (record.durationSeconds > 0) formatVideoDuration(record.durationSeconds)
+        else getString(R.string.unknown_duration)
+        parts += DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(record.createdAtMillis))
+        if (!available) parts += getString(R.string.file_unavailable)
+        return parts.joinToString(" · ")
+    }
+
+    private fun formatVideoDuration(seconds: Int): String {
+        val hours = seconds / 3_600
+        val minutes = seconds % 3_600 / 60
+        val remainingSeconds = seconds % 60
+        return if (hours > 0) String.format(Locale.getDefault(), "%d:%02d:%02d", hours, minutes, remainingSeconds)
+        else String.format(Locale.getDefault(), "%d:%02d", minutes, remainingSeconds)
+    }
+
+    private fun showVideoActions(record: VideoRecord) {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(record.title)
+            .setItems(arrayOf(getString(R.string.remove_from_list), getString(R.string.delete_video))) { _, which ->
+                if (which == 0) removeVideo(record) else confirmDeleteVideo(record)
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun removeVideo(record: VideoRecord) {
+        val uri = record.uri.toUri()
+        videoLibraryViewModel.remove(record)
+        videoMedia.deleteThumbnail(uri)
+        renderVideos()
+        var restored = false
+        Snackbar.make(binding.root, R.string.video_removed, Snackbar.LENGTH_LONG)
+            .setAction(R.string.undo) {
+                restored = true
+                videoLibraryViewModel.upsert(record)
+                renderVideos()
+            }
+            .addCallback(object : Snackbar.Callback() {
+                override fun onDismissed(transientBottomBar: Snackbar?, event: Int) {
+                    if (!restored) releaseUriAccess(uri)
+                }
+            })
+            .show()
+    }
+
+    private fun confirmDeleteVideo(record: VideoRecord) {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.delete_video_title)
+            .setMessage(R.string.delete_video_message)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.delete) { _, _ -> deleteVideo(record) }
+            .show()
+    }
+
+    private fun confirmDeleteAllVideos() {
+        val records = videoLibraryViewModel.records.value
+        if (records.isEmpty()) return
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.delete_all_videos_title)
+            .setMessage(R.string.delete_all_videos_message)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.delete_all_videos) { _, _ -> deleteAllVideos(records) }
+            .show()
+    }
+
+    private fun deleteAllVideos(records: List<VideoRecord>) {
+        home.deleteAllVideosButton.isEnabled = false
+        lifecycleScope.launch {
+            val deleted = withContext(Dispatchers.IO) {
+                records.filter { record ->
+                    val uri = record.uri.toUri()
+                    val removed = videoMedia.delete(uri)
+                    if (removed) {
+                        videoMedia.deleteThumbnail(uri)
+                        videoMedia.deleteOverview(uri)
+                    }
+                    removed
+                }
+            }
+            videoLibraryViewModel.removeAll(deleted)
+            deleted.forEach { record ->
+                releaseUriAccess(record.uri.toUri())
+                if (lastVideoUri?.toString() == record.uri) lastVideoUri = null
+            }
+            renderVideos()
+            home.deleteAllVideosButton.isEnabled = true
+            val failed = records.size - deleted.size
+            Snackbar.make(
+                binding.root,
+                if (failed == 0) {
+                    getString(R.string.all_videos_deleted)
+                } else {
+                    getString(R.string.some_videos_not_deleted, deleted.size, failed)
+                },
+                Snackbar.LENGTH_LONG,
+            ).show()
+        }
+    }
+
+    private fun deleteVideo(record: VideoRecord) {
+        lifecycleScope.launch {
+            val uri = record.uri.toUri()
+            val deleted = withContext(Dispatchers.IO) { videoMedia.delete(uri) }
+            if (deleted) {
+                videoLibraryViewModel.remove(record)
+                videoMedia.deleteThumbnail(uri)
+                videoMedia.deleteOverview(uri)
+                releaseUriAccess(uri)
+                if (lastVideoUri == uri) {
+                    lastVideoUri = null
+                    editor.videoReadyGroup.visibility = View.GONE
+                }
+                renderVideos()
+                Snackbar.make(binding.root, R.string.video_deleted, Snackbar.LENGTH_LONG).show()
+            } else {
+                Snackbar.make(binding.root, R.string.delete_video_failed, Snackbar.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun persistUriAccess(uri: Uri, includeWrite: Boolean): Boolean {
+        val read = Intent.FLAG_GRANT_READ_URI_PERMISSION
+        val requested = read or if (includeWrite) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0
+        val persisted = runCatching {
+            contentResolver.takePersistableUriPermission(uri, requested)
+        }.isSuccess
+        if (!persisted && requested != read) {
+            return runCatching { contentResolver.takePersistableUriPermission(uri, read) }.isSuccess
+        }
+        return persisted
+    }
+
+    private fun releaseUriAccess(uri: Uri) {
+        val read = Intent.FLAG_GRANT_READ_URI_PERMISSION
+        val write = Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        listOf(read or write, read, write).forEach { flags ->
+            runCatching { contentResolver.releasePersistableUriPermission(uri, flags) }
+        }
+    }
+
+    private fun requestTimelineImport(uri: Uri? = null) {
+        val continueImport = {
+            if (uri != null) {
+                importTimeline(uri)
+            } else {
+                openTimeline.launch(arrayOf("application/json", "text/json", "text/plain"))
+            }
+        }
+        if (preferences.getBoolean(MAP_PRIVACY_ACCEPTED, false)) {
+            continueImport()
+            return
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.map_privacy_title)
+            .setMessage(R.string.map_privacy_message)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.continue_action) { _, _ ->
+                preferences.edit { putBoolean(MAP_PRIVACY_ACCEPTED, true) }
+                continueImport()
+            }
+            .show()
+    }
+
+    private fun openUpdates() {
+        val opened = runCatching {
+            startActivity(Intent(Intent.ACTION_VIEW, BuildConfig.UPDATE_URL.toUri()))
+        }.isSuccess
+        if (!opened && BuildConfig.UPDATE_FALLBACK_URL != BuildConfig.UPDATE_URL) {
+            openWebPage(BuildConfig.UPDATE_FALLBACK_URL, R.string.update_page_unavailable)
+        } else if (!opened) {
+            Snackbar.make(binding.root, R.string.update_page_unavailable, Snackbar.LENGTH_LONG).show()
+        }
+    }
+
+    private fun openPrivacyPolicy() {
+        val language = resources.configuration.locales[0]?.language
+        val url = when (language) {
+            Locale.KOREAN.language -> PRIVACY_URL_KO
+            Locale.JAPANESE.language -> PRIVACY_URL_JA
+            else -> PRIVACY_URL
+        }
+        openWebPage(url, R.string.web_page_unavailable)
+    }
+
+    private fun openRestoreGuide() {
+        openWebPage(
+            restoreGuideUrl(resources.configuration.locales[0]?.language),
+            R.string.web_page_unavailable,
+        )
+    }
+
+    private fun openWebPage(url: String, errorMessage: Int) {
+        runCatching {
+            startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+        }.onFailure {
+            Snackbar.make(binding.root, errorMessage, Snackbar.LENGTH_LONG).show()
+        }
+    }
+
+    private fun watchVideo(uri: Uri) {
+        showVideoPlayer(uri)
+        acknowledgeCompletedExport(uri)
+    }
+
+    private fun openExternalVideoPlayer(uri: Uri) {
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "video/mp4")
+            clipData = ClipData.newRawUri(getString(R.string.timeline_video), uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        runCatching { startActivity(intent) }
+            .onFailure { Snackbar.make(binding.root, R.string.no_video_player, Snackbar.LENGTH_LONG).show() }
+    }
+
+    private fun shareVideo(uri: Uri) {
+        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+            type = "video/mp4"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            clipData = ClipData.newRawUri(getString(R.string.timeline_video), uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }, getString(R.string.share_travel_video)))
+        acknowledgeCompletedExport(uri)
+    }
+
+    private fun acknowledgeCompletedExport(uri: Uri? = null) {
+        val snapshot = videoExportViewModel.current
+        if (
+            snapshot.status == VideoExportStatus.COMPLETE &&
+            (uri == null || snapshot.outputUri == uri.toString())
+        ) {
+            videoExportViewModel.clear()
+        }
+    }
+
+    private fun chooseVideoCopyDestination(source: Uri) {
+        pendingVideoCopyUri = source
+        val record = videoLibraryViewModel.records.value.firstOrNull { it.uri == source.toString() }
+        copyCompletedVideo.launch(record?.fileName ?: getString(R.string.default_video_filename))
+    }
+
+    private fun copyCompletedVideo(source: Uri, destination: Uri) {
+        editor.saveAsButton.isEnabled = false
+        lifecycleScope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                runCatching { generatedMedia.copyVideo(source, destination) }.isSuccess
+            }
+            editor.saveAsButton.isEnabled = true
+            Snackbar.make(
+                binding.root,
+                if (saved) R.string.video_copy_saved else R.string.save_as_failed,
+                Snackbar.LENGTH_LONG,
+            ).show()
+        }
+    }
+
+    private fun chooseOverviewDestination(videoUri: Uri) {
+        if (videoMedia.cachedOverview(videoUri) == null) {
+            Snackbar.make(binding.root, R.string.overview_unavailable, Snackbar.LENGTH_LONG).show()
+            return
+        }
+        val title = lastVideoTitle.orEmpty().ifBlank { getString(R.string.default_title) }
+        val periodSuffix = videoLibraryViewModel.records.value
+            .firstOrNull { it.uri == videoUri.toString() }
+            ?.let(::periodFileSuffix)
+        val baseName = listOfNotNull(title, periodSuffix).joinToString("-")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val source = videoMedia.cachedOverview(videoUri) ?: return
+            editor.saveOverviewButton.isEnabled = false
+            lifecycleScope.launch {
+                val saved = withContext(Dispatchers.IO) {
+                    runCatching { generatedMedia.saveOverview(source, baseName) }.isSuccess
+                }
+                editor.saveOverviewButton.isEnabled = videoMedia.cachedOverview(videoUri) != null
+                Snackbar.make(
+                    binding.root,
+                    if (saved) R.string.overview_saved else R.string.overview_save_failed,
+                    Snackbar.LENGTH_LONG,
+                ).show()
+            }
+        } else {
+            pendingOverviewVideoUri = videoUri
+            createOverviewImage.launch(getString(R.string.overview_file_name, baseName))
+        }
+    }
+
+    private fun copyOverviewImage(videoUri: Uri, destination: Uri) {
+        editor.saveOverviewButton.isEnabled = false
+        lifecycleScope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                runCatching {
+                    contentResolver.openOutputStream(destination, "w")?.use { output ->
+                        check(videoMedia.copyOverview(videoUri, output))
+                    } ?: error("Overview destination is unavailable")
+                }.isSuccess
+            }
+            editor.saveOverviewButton.isEnabled = videoMedia.cachedOverview(videoUri) != null
+            Snackbar.make(
+                binding.root,
+                if (saved) R.string.overview_saved else R.string.overview_save_failed,
+                Snackbar.LENGTH_LONG,
+            ).show()
+        }
+    }
+
+    private fun shareOverviewImage(videoUri: Uri) {
+        val file = videoMedia.cachedOverview(videoUri)
+        if (file == null) {
+            Snackbar.make(binding.root, R.string.overview_unavailable, Snackbar.LENGTH_LONG).show()
+            return
+        }
+        runCatching {
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                type = "image/png"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = ClipData.newRawUri(getString(R.string.overview_image), uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }, getString(R.string.share_overview_image)))
+        }.onFailure { error ->
+            Log.e(TAG, "Could not share overview image", error)
+            Snackbar.make(binding.root, R.string.overview_share_failed, Snackbar.LENGTH_LONG).show()
+        }
+    }
+
+    private fun currentRenderText(): RenderText {
+        val locale = resources.configuration.locales[0] ?: Locale.getDefault()
+        val distanceUnit = resolvedDistanceUnit()
+        return RenderText(
+            localeTag = locale.toLanguageTag(),
+            fallbackTitle = getString(R.string.default_title),
+            datePattern = getString(R.string.render_date_pattern),
+            distanceUnit = distanceUnit.symbol,
+            attribution = getString(R.string.map_attribution),
+            distanceScale = distanceUnit.kilometersMultiplier,
+        )
+    }
+
+    private fun periodFileSuffix(period: TimelinePeriod): String = listOf(
+        "${period.startYear}-${period.startMonth.toString().padStart(2, '0')}",
+        "${period.endYear}-${period.endMonth.toString().padStart(2, '0')}",
+    ).joinToString("_")
+
+    private fun periodFileSuffix(record: VideoRecord): String? {
+        val startYear = record.startYear ?: return null
+        val startMonth = record.startMonth ?: return null
+        val endYear = record.endYear ?: return null
+        val endMonth = record.endMonth ?: return null
+        return listOf(
+            "$startYear-${startMonth.toString().padStart(2, '0')}",
+            "$endYear-${endMonth.toString().padStart(2, '0')}",
+        ).joinToString("_")
+    }
+
+    private fun showExportHelp() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.export_help_title)
+            .setMessage(R.string.export_help_message)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.open_location_settings) { _, _ ->
+                val settingsIntent = Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+                runCatching { startActivity(settingsIntent) }
+                    .onFailure {
+                        Snackbar.make(binding.root, R.string.location_settings_unavailable, Snackbar.LENGTH_LONG).show()
+                    }
+            }
+            .show()
+    }
+
+    private fun deviceName(): String {
+        val name = Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME)
+            ?.replace('_', ' ')
+            ?.replace(Regex("\\s+"), " ")
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+        return name?.takeUnless {
+            it.startsWith("sdk ", ignoreCase = true) ||
+                it.startsWith("generic", ignoreCase = true) ||
+                it.equals("Android", ignoreCase = true)
+        } ?: getString(R.string.traveler)
+    }
+
+    internal fun selectedDurationSeconds(): Int = routeDurationSeconds
+
+    internal fun pendingExportDurationSeconds(): Int? = pendingExport?.durationSeconds
+
+    internal fun installedVersionLabel(): String =
+        getString(R.string.app_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)
+
+    private fun currentApplicationLanguageTags(): String =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            getSystemService(LocaleManager::class.java).applicationLocales.toLanguageTags()
+        } else {
+            AppCompatDelegate.getApplicationLocales().toLanguageTags()
+        }
+
+    private fun makeDropdownOpenReliably(dropdown: AutoCompleteTextView) {
+        dropdown.threshold = 0
+        dropdown.setOnClickListener { dropdown.showDropDown() }
+    }
+
+    private enum class Screen { VIDEOS, NEW_VIDEO, TIMELINE_EDITOR, SETTINGS, PLAYER }
+
+    private data class PreparedTimeline(
+        val source: Timeline,
+        val render: Timeline,
+        val initialJourney: Journey,
+        val ignoredCount: Int,
+    )
+
+    companion object {
+        private const val GOOGLE_MAPS_PACKAGE = "com.google.android.apps.maps"
+        private const val GOOGLE_TIMELINE_HELP_URL =
+            "https://support.google.com/maps/answer/6258979?co=GENIE.Platform%3DAndroid"
+        private const val TITLE_UPDATE_DELAY_MS = 450L
+        private const val COLLAPSED_CREATION_COUNT = 3
+        private const val MAP_PRIVACY_ACCEPTED = "map_privacy_accepted_v1"
+        private const val NOTIFICATION_PROMPTED = "notification_prompted_v1"
+        private const val STATE_SCREEN = "screen_v1"
+        private const val STATE_PLAYER_URI = "player_uri_v1"
+        private const val STATE_PLAYER_POSITION = "player_position_v1"
+        private const val STATE_PLAYER_PLAYING = "player_playing_v1"
+        private const val STATE_DRAFT_CAMERA = "draft_camera_v1"
+        private const val STATE_DRAFT_PACING = "draft_pacing_v1"
+        private const val STATE_DRAFT_QUALITY = "draft_quality_v1"
+        private const val STATE_DRAFT_TRIP_DETECTION = "draft_trip_detection_v1"
+        private const val STATE_DRAFT_LOCAL_FRAMING = "draft_local_framing_v1"
+        private const val STATE_ACTIVE_PRESET_ID = "active_preset_id_v1"
+        internal const val ACTION_WATCH_VIDEO = "dev.mahlernim.timelinevisualizer.action.WATCH_VIDEO"
+        private const val PROJECT_URL = "https://github.com/mahlernim/google-timeline-visualizer"
+        private const val PRIVACY_URL =
+            "https://github.com/mahlernim/google-timeline-visualizer/blob/main/docs/privacy.md"
+        private const val PRIVACY_URL_KO =
+            "https://github.com/mahlernim/google-timeline-visualizer/blob/main/docs/privacy.ko.md"
+        private const val PRIVACY_URL_JA =
+            "https://github.com/mahlernim/google-timeline-visualizer/blob/main/docs/privacy.ja.md"
+        private const val RESTORE_GUIDE_URL =
+            "https://github.com/mahlernim/google-timeline-visualizer/blob/main/docs/restore-google-maps-timeline.md"
+        private const val RESTORE_GUIDE_URL_KO =
+            "https://github.com/mahlernim/google-timeline-visualizer/blob/main/docs/restore-google-maps-timeline.ko.md"
+        private const val RESTORE_GUIDE_URL_JA =
+            "https://github.com/mahlernim/google-timeline-visualizer/blob/main/docs/restore-google-maps-timeline.ja.md"
+        private const val TAG = "TimelineVisualizer"
+
+        internal fun playbackIntent(context: Context, uri: Uri): Intent =
+            Intent(context, MainActivity::class.java).apply {
+                action = ACTION_WATCH_VIDEO
+                data = uri
+                clipData = ClipData.newRawUri(context.getString(R.string.timeline_video), uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            }
+
+        internal fun restoreGuideUrl(language: String?): String = when (language) {
+            Locale.KOREAN.language -> RESTORE_GUIDE_URL_KO
+            Locale.JAPANESE.language -> RESTORE_GUIDE_URL_JA
+            else -> RESTORE_GUIDE_URL
+        }
+    }
+}
